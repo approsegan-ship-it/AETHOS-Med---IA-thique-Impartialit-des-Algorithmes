@@ -15,7 +15,9 @@ import {
   SAAS_PLANS,
   WHITE_LABEL_OFFER,
   COMMERCIAL_FAQ,
-  COMMERCIAL_SELLER_INFO
+  COMMERCIAL_SELLER_INFO,
+  EXTERNAL_STORE_CONFIG,
+  safeExternalUrl
 } from '../config/commercialConfig';
 import { LegalTab } from './LegalModal';
 import {
@@ -463,9 +465,13 @@ export const SubscriptionModule: React.FC<SubscriptionModuleProps> = ({ onOpenLe
             <strong className="text-slate-900">CSV 100 % local navigateur</strong>
           </div>
           <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
-            <span className="text-[11px] text-slate-500 block">Encaissement Stripe</span>
-            <strong className={billingStatus?.stripeConfigured ? 'text-emerald-700' : 'text-slate-900'}>
-              {billingStatus?.stripeConfigured ? 'Stripe Checkout Actif' : 'Prêt à activer (.env) + Devis B2B'}
+            <span className="text-[11px] text-slate-500 block">Encaissement (0 € frais fixes)</span>
+            <strong className={billingStatus?.stripeConfigured || safeExternalUrl(EXTERNAL_STORE_CONFIG.proUrl) ? 'text-emerald-700' : 'text-slate-900'}>
+              {safeExternalUrl(EXTERNAL_STORE_CONFIG.proUrl)
+                ? `${EXTERNAL_STORE_CONFIG.storePlatformLabel} actif`
+                : billingStatus?.stripeConfigured
+                ? 'Stripe Checkout Actif'
+                : 'Boutique externe / Devis B2B'}
             </strong>
           </div>
           <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
@@ -605,6 +611,24 @@ export const SubscriptionModule: React.FC<SubscriptionModuleProps> = ({ onOpenLe
 
               {plan.id !== 'free' ? (
                 <div className="space-y-2 pt-2">
+                  {(() => {
+                    const externalPlanUrl = safeExternalUrl(
+                      plan.id === 'pro' ? EXTERNAL_STORE_CONFIG.proUrl : EXTERNAL_STORE_CONFIG.enterpriseUrl
+                    );
+                    if (!externalPlanUrl) return null;
+                    return (
+                      <a
+                        href={externalPlanUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full py-2 px-3 rounded-lg text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white inline-flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <span>Acheter sur {EXTERNAL_STORE_CONFIG.storePlatformLabel}</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    );
+                  })()}
+
                   {canPayStripe && stripeKey && (
                     <button
                       type="button"
@@ -631,14 +655,20 @@ export const SubscriptionModule: React.FC<SubscriptionModuleProps> = ({ onOpenLe
                       );
                     }}
                     className={`w-full py-2 px-3 rounded-lg text-xs font-semibold transition-colors disabled:opacity-50 ${
-                      canPayStripe
+                      canPayStripe ||
+                      safeExternalUrl(
+                        plan.id === 'pro' ? EXTERNAL_STORE_CONFIG.proUrl : EXTERNAL_STORE_CONFIG.enterpriseUrl
+                      )
                         ? 'border border-slate-300 bg-white hover:bg-slate-50 text-slate-800'
                         : 'bg-slate-900 hover:bg-slate-800 text-white'
                     }`}
                   >
                     {isCurrent
                       ? 'Forfait déjà actif'
-                      : canPayStripe
+                      : canPayStripe ||
+                        safeExternalUrl(
+                          plan.id === 'pro' ? EXTERNAL_STORE_CONFIG.proUrl : EXTERNAL_STORE_CONFIG.enterpriseUrl
+                        )
                       ? 'Demander un devis / bon de commande'
                       : `Souscrire / Demander ${plan.name}`}
                   </button>
@@ -685,6 +715,38 @@ export const SubscriptionModule: React.FC<SubscriptionModuleProps> = ({ onOpenLe
             </div>
 
             <div className="space-y-2">
+              {(() => {
+                const extAcq = safeExternalUrl(EXTERNAL_STORE_CONFIG.siteAcquisitionUrl);
+                if (!extAcq) return null;
+                return (
+                  <a
+                    href={extAcq}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full py-2.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <span>Voir l'annonce d'acquisition</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                );
+              })()}
+
+              {(() => {
+                const extSource = safeExternalUrl(EXTERNAL_STORE_CONFIG.sourceLicenseUrl);
+                if (!extSource) return null;
+                return (
+                  <a
+                    href={extSource}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full py-2.5 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <span>Acheter Licence Source ({EXTERNAL_STORE_CONFIG.storePlatformLabel})</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                );
+              })()}
+
               {billingStatus?.stripeConfigured &&
                 billingStatus.configuredPlans.includes('white_label_license') && (
                   <button

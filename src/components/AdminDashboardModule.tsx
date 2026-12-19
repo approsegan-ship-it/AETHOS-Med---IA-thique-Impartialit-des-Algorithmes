@@ -9,7 +9,12 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { useAuth, PlanTier, UserProfile, UserRole } from '../contexts/AuthContext';
-import { Shield, Users, Check, X, RefreshCw, Activity } from 'lucide-react';
+import {
+  EXTERNAL_STORE_CONFIG,
+  SELLER_LISTING_COPY,
+  safeExternalUrl
+} from '../config/commercialConfig';
+import { Shield, Users, Check, X, RefreshCw, Activity, Copy, Store } from 'lucide-react';
 
 interface AdminUpgradeRequest {
   id: string;
@@ -57,6 +62,17 @@ export const AdminDashboardModule: React.FC = () => {
   const [auditLogs, setAuditLogs] = useState<AdminAuditRecord[]>([]);
   const [inquiriesList, setInquiriesList] = useState<AdminCommercialInquiry[]>([]);
   const [actionStatus, setActionStatus] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const handleCopyText = async (key: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 2000);
+    } catch {
+      setActionStatus('Copie automatique bloquée par le navigateur : sélectionnez le texte manuellement.');
+    }
+  };
 
   useEffect(() => {
     if (!user || !isAdmin || !isBootstrappedAdmin) return;
@@ -232,6 +248,91 @@ export const AdminDashboardModule: React.FC = () => {
           {actionStatus}
         </div>
       )}
+
+      {/* Zero-Fee Seller Kit for Gumroad / Payhip / Shopify / Flippa / Acquire */}
+      <div className="bg-white p-5 rounded-xl border border-slate-200 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <Store className="w-4 h-4 text-blue-700" />
+              <span>Kit Vendeur — Mise en Boutique Directe (0 € / mois de frais fixes)</span>
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Textes prêts à copier-coller pour Gumroad, Payhip, Lemon Squeezy, Shopify Starter, Flippa ou Acquire.com.
+              Consultez aussi le fichier <span className="font-mono font-semibold text-slate-700">SELLER_KIT.md</span>.
+            </p>
+          </div>
+          <span className="text-[11px] font-mono font-semibold px-2.5 py-1 rounded border bg-slate-50 border-slate-200 text-slate-700 shrink-0">
+            Liens HTTPS actifs :{' '}
+            {
+              [
+                safeExternalUrl(EXTERNAL_STORE_CONFIG.proUrl),
+                safeExternalUrl(EXTERNAL_STORE_CONFIG.enterpriseUrl),
+                safeExternalUrl(EXTERNAL_STORE_CONFIG.sourceLicenseUrl),
+                safeExternalUrl(EXTERNAL_STORE_CONFIG.siteAcquisitionUrl)
+              ].filter(Boolean).length
+            }{' '}
+            / 4
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
+          {[
+            { key: 'titleFr', label: 'Titre Boutique (FR)', value: SELLER_LISTING_COPY.titleFr },
+            { key: 'titleEn', label: 'Listing Title (EN)', value: SELLER_LISTING_COPY.titleEn },
+            { key: 'taglineFr', label: 'Accroche courte (FR)', value: SELLER_LISTING_COPY.taglineFr },
+            { key: 'taglineEn', label: 'Short Tagline (EN)', value: SELLER_LISTING_COPY.taglineEn },
+            { key: 'descFr', label: 'Description complète (FR)', value: SELLER_LISTING_COPY.descriptionFr },
+            { key: 'descEn', label: 'Full Description (EN)', value: SELLER_LISTING_COPY.descriptionEn }
+          ].map((item) => (
+            <div key={item.key} className="p-3 rounded-lg border border-slate-200 bg-slate-50 flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-slate-800">{item.label}</span>
+                <button
+                  type="button"
+                  onClick={() => handleCopyText(item.key, item.value)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-800"
+                >
+                  {copiedKey === item.key ? (
+                    <>
+                      <Check className="w-3 h-3 text-emerald-600" />
+                      <span>Copié</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3 h-3" />
+                      <span>Copier</span>
+                    </>
+                  )}
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-600 whitespace-pre-line line-clamp-4">{item.value}</p>
+            </div>
+          ))}
+        </div>
+
+        <div className="p-3 rounded-lg bg-blue-50/60 border border-blue-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-blue-950">
+          <span>
+            <strong>Mots-clés SEO / Tags :</strong>{' '}
+            <span className="font-mono text-[11px]">{SELLER_LISTING_COPY.tags}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => handleCopyText('tags', SELLER_LISTING_COPY.tags)}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-blue-300 bg-white hover:bg-blue-50 text-[11px] font-semibold text-blue-800 shrink-0"
+          >
+            <Copy className="w-3 h-3" />
+            <span>{copiedKey === 'tags' ? 'Copié' : 'Copier les tags'}</span>
+          </button>
+        </div>
+
+        <p className="text-[11px] text-slate-500">
+          Pour activer vos boutons d'achat direct sur la page Boutique, collez simplement vos liens produits{' '}
+          <span className="font-mono">https://</span> dans{' '}
+          <span className="font-mono font-semibold text-slate-700">src/config/commercialConfig.ts</span> (objet{' '}
+          <span className="font-mono">EXTERNAL_STORE_CONFIG</span>). Aucune clé API ni abonnement payant requis.
+        </p>
+      </div>
 
       {/* Commercial Inquiries & Acquisition Offers */}
       <div className="bg-white p-5 rounded-xl border border-slate-200 space-y-3">

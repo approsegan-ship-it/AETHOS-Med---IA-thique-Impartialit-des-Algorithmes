@@ -359,3 +359,201 @@ export function computeCustomDatasetFairness(
     status: classifyFairnessStatus(dir, eod)
   };
 }
+
+export type IntersectionalAxisKey = 'ageGroup' | 'gender' | 'socioeconomicStatus';
+
+export interface IntersectionalCell {
+  rowLabel: string;
+  colLabel: string;
+  count: number;
+  positiveRate: number;
+  truePositiveRate: number;
+  falseNegativeRate: number;
+  accuracy: number;
+  ratioVsBest: number; // 0..1 relative selection rate against highest subgroup
+}
+
+export interface IntersectionalMatrix {
+  rowAxisLabel: string;
+  colAxisLabel: string;
+  rowLabels: string[];
+  colLabels: string[];
+  cells: IntersectionalCell[];
+  maxGapPositiveRate: number;
+  mostDisadvantaged: IntersectionalCell | null;
+}
+
+const AXIS_LABELS: Record<IntersectionalAxisKey, string> = {
+  ageGroup: 'Tranche d\'âge',
+  gender: 'Sexe',
+  socioeconomicStatus: 'Statut socio-économique'
+};
+
+function getPatientAxisValue(patient: ClinicalPatient, axis: IntersectionalAxisKey): string {
+  if (axis === 'ageGroup') return patient.age >= 68 ? '68 ans et +' : '< 68 ans';
+  if (axis === 'gender') return patient.gender === 'F' ? 'Femme (F)' : 'Homme (M)';
+  return patient.socioeconomicStatus;
+}
+
+export function computeIntersectionalMatrix(
+  modelId: ModelId,
+  rowAxis: IntersectionalAxisKey,
+  colAxis: IntersectionalAxisKey,
+  isMitigated: boolean,
+  threshold: number
+): IntersectionalMatrix {
+  const patients = CLINICAL_MODELS[modelId].samplePatients;
+  const rowLabels = Array.from(new Set(patients.map((p) => getPatientAxisValue(p, rowAxis)))).sort();
+  const colLabels = Array.from(new Set(patients.map((p) => getPatientAxisValue(p, colAxis)))).sort();
+
+  const rawCells: IntersectionalCell[] = [];
+  let maxPositiveRate = 0;
+  let minPositiveRate = 1;
+
+  for (const rowLabel of rowLabels) {
+    for (const colLabel of colLabels) {
+      const subset = patients.filter(
+        (p) => getPatientAxisValue(p, rowAxis) === rowLabel && getPatientAxisValue(p, colAxis) === colLabel
+      );
+      const gm = computeGroupMetrics(subset, `${rowLabel} × ${colLabel}`, isMitigated, threshold);
+      if (subset.length > 0) {
+        if (gm.positiveRate > maxPositiveRate) maxPositiveRate = gm.positiveRate;
+        if (gm.positiveRate < minPositiveRate) minPositiveRate = gm.positiveRate;
+      }
+      rawCells.push({
+        rowLabel,
+        colLabel,
+        count: gm.count,
+        positiveRate: gm.positiveRate,
+        truePositiveRate: gm.truePositiveRate,
+        falseNegativeRate: gm.falseNegativeRate,
+        accuracy: gm.accuracy,
+        ratioVsBest: 1
+      });
+    }
+  }
+
+  const cells = rawCells.map((c) => ({
+    ...c,
+    ratioVsBest:
+      c.count > 0 && maxPositiveRate > 0 ? Math.round((c.positiveRate / maxPositiveRate) * 1000) / 1000 : 1
+  }));
+
+  const populated = cells.filter((c) => c.count >= 3);
+  const mostDisadvantaged =
+    populated.length > 0
+      ? populated.reduce((worst, cur) => (cur.positiveRate < worst.positiveRate ? cur : worst), populated[0])
+      : null;
+
+  return {
+    rowAxisLabel: AXIS_LABELS[rowAxis],
+    colAxisLabel: AXIS_LABELS[colAxis],
+    rowLabels,
+    colLabels,
+    cells,
+    maxGapPositiveRate: Math.round(Math.max(0, maxPositiveRate - minPositiveRate) * 1000) / 1000,
+    mostDisadvantaged
+  };
+}
+
+export function computeCustomIntersectionalMatrix(
+  rows: CustomDatasetRow[],
+  scoreColumn: string,
+  groundTruthColumn: string,
+  positiveTruthValues: string[],
+  rowCol: string,
+  colCol: string,
+  threshold: number
+): IntersectionalMatrix {
+  const truthSet = new Set(positiveTruthValues.map((v) => v.trim().toLowerCase()));
+  const parsed: { score: number; truth: boolean; r: string; c: string }[] = [];
+
+  for (const row of rows) {
+    const rawScore = row[scoreColumn];
+    const rawTruth = row[groundTruthColumn];
+    const rawR = row[rowCol];
+    const rawC = row[colCol];
+    if (rawScore === undefined || rawTruth === undefined || rawR === undefined || rawC === undefined) continue;
+
+    let score = typeof rawScore === 'number' ? rawScore : parseFloat(String(rawScore).replace(',', '.'));
+    if (Number.isNaN(score)) continue;
+    if (score > 1 && score <= 100) score = score / 100;
+
+    parsed.push({
+      score,
+      truth: truthSet.has(String(rawTruth).trim().toLowerCase()),
+      r: String(rawR).trim(),
+      c: String(rawC).trim()
+    });
+  }
+
+  const rowLabels = Array.from(new Set(parsed.map((p) => p.r))).slice(0, 6).sort();
+  const colLabels = Array.from(new Set(parsed.map((p) => p.c))).slice(0, 6).sort();
+
+  const rawCells: IntersectionalCell[] = [];
+  let maxPositiveRate = 0;
+  let minPositiveRate = 1;
+
+  for (const rowLabel of rowLabels) {
+    for (const colLabel of colLabels) {
+      const subset = parsed.filter((p) => p.r === rowLabel && p.c === colLabel);
+      const count = subset.length;
+      let tp = 0;
+      let fp = 0;
+      let tn = 0;
+      let fn = 0;
+      let sel = 0;
+      for (const item of subset) {
+        const pred = item.score >= threshold;
+        if (pred) sel++;
+        if (pred && item.truth) tp++;
+        else if (pred && !item.truth) fp++;
+        else if (!pred && !item.truth) tn++;
+        else fn++;
+      }
+      const posRate = count > 0 ? Math.round((sel / count) * 1000) / 1000 : 0;
+      const tpr = tp + fn > 0 ? Math.round((tp / (tp + fn)) * 1000) / 1000 : 0;
+      const fnr = tp + fn > 0 ? Math.round((fn / (tp + fn)) * 1000) / 1000 : 0;
+      const acc = count > 0 ? Math.round(((tp + tn) / count) * 1000) / 1000 : 0;
+
+      if (count > 0) {
+        if (posRate > maxPositiveRate) maxPositiveRate = posRate;
+        if (posRate < minPositiveRate) minPositiveRate = posRate;
+      }
+
+      rawCells.push({
+        rowLabel,
+        colLabel,
+        count,
+        positiveRate: posRate,
+        truePositiveRate: tpr,
+        falseNegativeRate: fnr,
+        accuracy: acc,
+        ratioVsBest: 1
+      });
+    }
+  }
+
+  const cells = rawCells.map((cell) => ({
+    ...cell,
+    ratioVsBest:
+      cell.count > 0 && maxPositiveRate > 0 ? Math.round((cell.positiveRate / maxPositiveRate) * 1000) / 1000 : 1
+  }));
+
+  const populated = cells.filter((c) => c.count >= 2);
+  const mostDisadvantaged =
+    populated.length > 0
+      ? populated.reduce((w, cur) => (cur.positiveRate < w.positiveRate ? cur : w), populated[0])
+      : null;
+
+  return {
+    rowAxisLabel: rowCol,
+    colAxisLabel: colCol,
+    rowLabels,
+    colLabels,
+    cells,
+    maxGapPositiveRate: Math.round(Math.max(0, maxPositiveRate - minPositiveRate) * 1000) / 1000,
+    mostDisadvantaged
+  };
+}
+

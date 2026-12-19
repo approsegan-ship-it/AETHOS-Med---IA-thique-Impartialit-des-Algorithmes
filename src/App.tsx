@@ -1,22 +1,55 @@
-import React, { useState } from 'react';
+import React, { useState, Suspense, lazy } from 'react';
 import { Navbar, TabKey } from './components/Navbar';
-import { DashboardModule } from './components/DashboardModule';
-import { FairnessAuditModule } from './components/FairnessAuditModule';
-import { ExplainabilityXAIModule } from './components/ExplainabilityXAIModule';
-import { AmmFrameworkModule } from './components/AmmFrameworkModule';
-import { CaseStudiesModule } from './components/CaseStudiesModule';
-import { ScienceLiteratureModule } from './components/ScienceLiteratureModule';
-import { GeminiEthicalAuditor } from './components/GeminiEthicalAuditor';
-import { SubscriptionModule } from './components/SubscriptionModule';
-import { AdminDashboardModule } from './components/AdminDashboardModule';
-import { AuditReportModal } from './components/AuditReportModal';
-import { LegalModal, LegalTab } from './components/LegalModal';
+import { ShowcaseHomeModule } from './components/ShowcaseHomeModule';
+import type { LegalTab } from './components/LegalModal';
 import { ModelId, ClinicalPatient } from './types/ethics';
 import { CLINICAL_MODELS } from './data/clinicalModels';
 import { Scale, HeartHandshake, BookOpen, ExternalLink, AlertTriangle } from 'lucide-react';
 
+const DashboardModule = lazy(() =>
+  import('./components/DashboardModule').then((m) => ({ default: m.DashboardModule }))
+);
+const FairnessAuditModule = lazy(() =>
+  import('./components/FairnessAuditModule').then((m) => ({ default: m.FairnessAuditModule }))
+);
+const ExplainabilityXAIModule = lazy(() =>
+  import('./components/ExplainabilityXAIModule').then((m) => ({ default: m.ExplainabilityXAIModule }))
+);
+const AmmFrameworkModule = lazy(() =>
+  import('./components/AmmFrameworkModule').then((m) => ({ default: m.AmmFrameworkModule }))
+);
+const CaseStudiesModule = lazy(() =>
+  import('./components/CaseStudiesModule').then((m) => ({ default: m.CaseStudiesModule }))
+);
+const ScienceLiteratureModule = lazy(() =>
+  import('./components/ScienceLiteratureModule').then((m) => ({ default: m.ScienceLiteratureModule }))
+);
+const GeminiEthicalAuditor = lazy(() =>
+  import('./components/GeminiEthicalAuditor').then((m) => ({ default: m.GeminiEthicalAuditor }))
+);
+const SubscriptionModule = lazy(() =>
+  import('./components/SubscriptionModule').then((m) => ({ default: m.SubscriptionModule }))
+);
+const AdminDashboardModule = lazy(() =>
+  import('./components/AdminDashboardModule').then((m) => ({ default: m.AdminDashboardModule }))
+);
+const AuditReportModal = lazy(() =>
+  import('./components/AuditReportModal').then((m) => ({ default: m.AuditReportModal }))
+);
+const LegalModal = lazy(() =>
+  import('./components/LegalModal').then((m) => ({ default: m.LegalModal }))
+);
+
+function ModuleFallback() {
+  return (
+    <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-xs text-slate-500 font-medium">
+      Chargement du module…
+    </div>
+  );
+}
+
 export default function App() {
-  const [activeTab, setActiveTab] = useState<TabKey>('dashboard');
+  const [activeTab, setActiveTab] = useState<TabKey>('home');
   const [selectedModelId, setSelectedModelId] = useState<ModelId>('icu-triage');
   const [threshold, setThreshold] = useState<number>(0.50);
   const [isMitigated, setIsMitigated] = useState<boolean>(false);
@@ -67,67 +100,85 @@ export default function App() {
       </div>
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        {activeTab === 'dashboard' && (
-          <DashboardModule
+        {activeTab === 'home' && (
+          <ShowcaseHomeModule
             selectedModelId={selectedModelId}
             threshold={threshold}
-            onSelectModelAndAudit={handleSelectModelAndAudit}
+            onSelectModelAndNavigate={handleSelectModelAndAudit}
             onNavigate={setActiveTab}
+            onOpenReport={() => setIsReportOpen(true)}
           />
         )}
 
-        {activeTab === 'fairness' && (
-          <FairnessAuditModule
+        <Suspense fallback={<ModuleFallback />}>
+          {activeTab === 'dashboard' && (
+            <DashboardModule
+              selectedModelId={selectedModelId}
+              threshold={threshold}
+              onSelectModelAndAudit={handleSelectModelAndAudit}
+              onNavigate={setActiveTab}
+            />
+          )}
+
+          {activeTab === 'fairness' && (
+            <FairnessAuditModule
+              selectedModelId={selectedModelId}
+              threshold={threshold}
+              isMitigated={isMitigated}
+              onSelectModelId={handleSelectModel}
+              onChangeThreshold={setThreshold}
+              onChangeMitigated={setIsMitigated}
+              onInspectPatient={handleInspectPatient}
+              onNavigateSubscription={() => setActiveTab('subscription')}
+            />
+          )}
+
+          {activeTab === 'explainability' && (
+            <ExplainabilityXAIModule
+              selectedModelId={selectedModelId}
+              selectedPatient={selectedPatient}
+              onSelectPatient={setSelectedPatient}
+            />
+          )}
+
+          {activeTab === 'amm-framework' && <AmmFrameworkModule />}
+
+          {activeTab === 'case-studies' && <CaseStudiesModule />}
+
+          {activeTab === 'science' && <ScienceLiteratureModule />}
+
+          {activeTab === 'gemini-audit' && (
+            <GeminiEthicalAuditor
+              currentModelId={selectedModelId}
+              onNavigateSubscription={() => setActiveTab('subscription')}
+            />
+          )}
+
+          {activeTab === 'subscription' && <SubscriptionModule onOpenLegal={openLegal} />}
+
+          {activeTab === 'admin' && <AdminDashboardModule />}
+        </Suspense>
+      </main>
+
+      <Suspense fallback={null}>
+        {isReportOpen && (
+          <AuditReportModal
+            isOpen={isReportOpen}
+            onClose={() => setIsReportOpen(false)}
             selectedModelId={selectedModelId}
             threshold={threshold}
             isMitigated={isMitigated}
-            onSelectModelId={handleSelectModel}
-            onChangeThreshold={setThreshold}
-            onChangeMitigated={setIsMitigated}
-            onInspectPatient={handleInspectPatient}
-            onNavigateSubscription={() => setActiveTab('subscription')}
           />
         )}
 
-        {activeTab === 'explainability' && (
-          <ExplainabilityXAIModule
-            selectedModelId={selectedModelId}
-            selectedPatient={selectedPatient}
-            onSelectPatient={setSelectedPatient}
+        {legalModalState.open && (
+          <LegalModal
+            isOpen={legalModalState.open}
+            initialTab={legalModalState.tab}
+            onClose={() => setLegalModalState((prev) => ({ ...prev, open: false }))}
           />
         )}
-
-        {activeTab === 'amm-framework' && <AmmFrameworkModule />}
-
-        {activeTab === 'case-studies' && <CaseStudiesModule />}
-
-        {activeTab === 'science' && <ScienceLiteratureModule />}
-
-        {activeTab === 'gemini-audit' && (
-          <GeminiEthicalAuditor
-            currentModelId={selectedModelId}
-            onNavigateSubscription={() => setActiveTab('subscription')}
-          />
-        )}
-
-        {activeTab === 'subscription' && <SubscriptionModule onOpenLegal={openLegal} />}
-
-        {activeTab === 'admin' && <AdminDashboardModule />}
-      </main>
-
-      <AuditReportModal
-        isOpen={isReportOpen}
-        onClose={() => setIsReportOpen(false)}
-        selectedModelId={selectedModelId}
-        threshold={threshold}
-        isMitigated={isMitigated}
-      />
-
-      <LegalModal
-        isOpen={legalModalState.open}
-        initialTab={legalModalState.tab}
-        onClose={() => setLegalModalState((prev) => ({ ...prev, open: false }))}
-      />
+      </Suspense>
 
       <footer className="bg-white border-t border-slate-200 mt-12 py-8 text-xs text-slate-500 no-print">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

@@ -11,10 +11,18 @@ import {
   computeModelReport,
   computeThresholdTradeoffCurve,
   computeCustomDatasetFairness,
+  computeIntersectionalMatrix,
+  computeCustomIntersectionalMatrix,
+  IntersectionalAxisKey,
   isPatientPrivileged
 } from '../utils/fairnessCalculator';
 import { parseCsvOrJsonDataset, generateSampleFairnessCsv } from '../utils/csvParser';
-import { downloadFairnessAuditPdf, downloadCustomDatasetPdf } from '../utils/pdfGenerator';
+import {
+  downloadFairnessAuditPdf,
+  downloadCustomDatasetPdf,
+  downloadModelCardPdf,
+  downloadModelCardJson
+} from '../utils/pdfGenerator';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -32,7 +40,11 @@ import {
   Database,
   Save,
   Lock,
-  Check
+  Check,
+  Grid3X3,
+  GitCompareArrows,
+  FileJson,
+  FileCheck2
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -80,6 +92,17 @@ export const FairnessAuditModule: React.FC<FairnessAuditModuleProps> = ({
     positiveTruthValues: ['1', 'true', 'oui', 'yes']
   });
 
+  // Intersectional 2D Axes (built-in models)
+  const [interRowAxis, setInterRowAxis] = useState<IntersectionalAxisKey>('ageGroup');
+  const [interColAxis, setInterColAxis] = useState<IntersectionalAxisKey>('socioeconomicStatus');
+
+  // Custom CSV Intersectional second column & v1 vs v2 Comparator State
+  const [customSecondAxis, setCustomSecondAxis] = useState<string>('');
+  const [v2DatasetName, setV2DatasetName] = useState<string>('');
+  const [v2DatasetRows, setV2DatasetRows] = useState<CustomDatasetRow[]>([]);
+  const [v2DatasetError, setV2DatasetError] = useState<string>('');
+  const [useDemoV2Compare, setUseDemoV2Compare] = useState<boolean>(false);
+
   const modelDescriptor = CLINICAL_MODELS[selectedModelId];
 
   useEffect(() => {
@@ -95,6 +118,10 @@ export const FairnessAuditModule: React.FC<FairnessAuditModuleProps> = ({
   const tradeoffCurve = useMemo(() => {
     return computeThresholdTradeoffCurve(selectedModelId, isMitigated);
   }, [selectedModelId, isMitigated]);
+
+  const intersectionalMatrix = useMemo(() => {
+    return computeIntersectionalMatrix(selectedModelId, interRowAxis, interColAxis, isMitigated, threshold);
+  }, [selectedModelId, interRowAxis, interColAxis, isMitigated, threshold]);
 
   const filteredPatients = useMemo(() => {
     return modelDescriptor.samplePatients.filter((p) => {
@@ -141,6 +168,60 @@ export const FairnessAuditModule: React.FC<FairnessAuditModuleProps> = ({
     }
     return computeCustomDatasetFairness(datasetName || 'dataset_externe.csv', datasetRows, mapping);
   }, [datasetName, datasetRows, mapping]);
+
+  const customIntersectionalMatrix = useMemo(() => {
+    if (
+      datasetRows.length === 0 ||
+      !mapping.scoreColumn ||
+      !mapping.groundTruthColumn ||
+      !mapping.protectedColumn ||
+      !customSecondAxis ||
+      customSecondAxis === mapping.protectedColumn
+    ) {
+      return null;
+    }
+    return computeCustomIntersectionalMatrix(
+      datasetRows,
+      mapping.scoreColumn,
+      mapping.groundTruthColumn,
+      mapping.positiveTruthValues,
+      mapping.protectedColumn,
+      customSecondAxis,
+      mapping.threshold
+    );
+  }, [datasetRows, mapping, customSecondAxis]);
+
+  const v2CustomReport: CustomDatasetReport | null = useMemo(() => {
+    if (
+      v2DatasetRows.length === 0 ||
+      !mapping.scoreColumn ||
+      !mapping.groundTruthColumn ||
+      !mapping.protectedColumn ||
+      !mapping.privilegedValue
+    ) {
+      return null;
+    }
+    return computeCustomDatasetFairness(v2DatasetName || 'modele_v2.csv', v2DatasetRows, mapping);
+  }, [v2DatasetName, v2DatasetRows, mapping]);
+
+  const handleV2FileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setV2DatasetError('');
+    setUseDemoV2Compare(false);
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const text = String(reader.result || '');
+        const parsed = parseCsvOrJsonDataset(text, file.name);
+        setV2DatasetName(file.name);
+        setV2DatasetRows(parsed.rows);
+      } catch (err: any) {
+        setV2DatasetError(err?.message || 'Impossible de lire le fichier v2.');
+      }
+    };
+    reader.readAsText(file);
+  };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -430,7 +511,25 @@ export const FairnessAuditModule: React.FC<FairnessAuditModuleProps> = ({
                     </select>
                   </div>
 
-                  <div className="sm:col-span-2">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">
+                      2ᵉ Axe Intersectionnel (optionnel) :
+                    </label>
+                    <select
+                      value={customSecondAxis}
+                      onChange={(e) => setCustomSecondAxis(e.target.value)}
+                      className="w-full p-2 rounded-lg border border-slate-300 bg-white font-mono"
+                    >
+                      <option value="">Aucun croisement 2D</option>
+                      {datasetColumns
+                        .filter((c) => c !== mapping.protectedColumn)
+                        .map((c) => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
+                    </select>
+                  </div>
+
+                  <div>
                     <label className="block font-semibold text-slate-700 mb-1">
                       Seuil de classification : <span className="font-mono">{mapping.threshold.toFixed(2)}</span>
                     </label>
@@ -575,8 +674,229 @@ export const FairnessAuditModule: React.FC<FairnessAuditModuleProps> = ({
                   </div>
                 ))}
               </div>
+
+              {customIntersectionalMatrix && customIntersectionalMatrix.cells.length > 0 && (
+                <div className="pt-4 border-t border-slate-200 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
+                      <Grid3X3 className="w-4 h-4 text-blue-700" />
+                      <span>
+                        Matrice Intersectionnelle CSV : {mapping.protectedColumn} × {customSecondAxis}
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-mono text-slate-600">
+                      Écart max taux positif : {(customIntersectionalMatrix.maxGapPositiveRate * 100).toFixed(1)} pts
+                    </span>
+                  </div>
+                  <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-[10px] uppercase text-slate-600">
+                        <tr>
+                          <th className="px-3 py-2 font-semibold">{mapping.protectedColumn} \ {customSecondAxis}</th>
+                          {customIntersectionalMatrix.colLabels.map((cl) => (
+                            <th key={cl} className="px-3 py-2 font-semibold text-center">{cl}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {customIntersectionalMatrix.rowLabels.map((rl) => (
+                          <tr key={rl}>
+                            <td className="px-3 py-2 font-semibold text-slate-900 bg-slate-50/70 whitespace-nowrap">{rl}</td>
+                            {customIntersectionalMatrix.colLabels.map((cl) => {
+                              const cell = customIntersectionalMatrix.cells.find(
+                                (c) => c.rowLabel === rl && c.colLabel === cl
+                              );
+                              if (!cell || cell.count === 0) {
+                                return (
+                                  <td key={cl} className="px-3 py-2 text-center text-slate-400 font-mono text-[11px]">
+                                    —
+                                  </td>
+                                );
+                              }
+                              const tone =
+                                cell.ratioVsBest < 0.7
+                                  ? 'bg-rose-50 text-rose-900 border-rose-200'
+                                  : cell.ratioVsBest < 0.85
+                                  ? 'bg-amber-50 text-amber-900 border-amber-200'
+                                  : 'bg-emerald-50 text-emerald-900 border-emerald-200';
+                              return (
+                                <td key={cl} className="p-1.5 text-center">
+                                  <div className={`rounded-md border px-2 py-1.5 font-mono tabular-nums ${tone}`}>
+                                    <div className="font-bold">{(cell.positiveRate * 100).toFixed(1)}%</div>
+                                    <div className="text-[10px] opacity-80">
+                                      TPR {(cell.truePositiveRate * 100).toFixed(0)}% · n={cell.count}
+                                    </div>
+                                  </div>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
             </div>
           )}
+
+          {/* v1 vs v2 Model Comparator (100% Local Client-Side) */}
+          <div className="bg-white p-6 rounded-xl border border-slate-200 space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+              <div>
+                <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <GitCompareArrows className="w-4 h-4 text-blue-700" />
+                  <span>Comparateur de Versions v1 vs v2 (Avant / Après Correction)</span>
+                </h4>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Comparez un jeu de données corrigé (v2) avec la version initiale (v1) en local, ou testez la démonstration sur {modelDescriptor.name.split(':')[0]}.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUseDemoV2Compare(true);
+                    setV2DatasetRows([]);
+                    setV2DatasetName('');
+                    setV2DatasetError('');
+                  }}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-50 text-blue-800 border border-blue-200 hover:bg-blue-100"
+                >
+                  Simuler v1 Brut vs v2 Débiaisé
+                </button>
+                {hasProAccess && customReport && (
+                  <label className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 cursor-pointer inline-flex items-center gap-1.5">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{v2DatasetName ? `v2 : ${v2DatasetName}` : 'Importer CSV v2'}</span>
+                    <input
+                      type="file"
+                      accept=".csv,.json,text/csv,application/json"
+                      onChange={handleV2FileUpload}
+                      className="hidden"
+                    />
+                  </label>
+                )}
+              </div>
+            </div>
+
+            {v2DatasetError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800">
+                {v2DatasetError}
+              </div>
+            )}
+
+            {(() => {
+              const comparison =
+                customReport && v2CustomReport
+                  ? {
+                      labelV1: `v1 : ${customReport.datasetName}`,
+                      labelV2: `v2 : ${v2CustomReport.datasetName}`,
+                      v1: {
+                        dir: customReport.disparateImpactRatio,
+                        eod: customReport.equalOpportunityDiff,
+                        fnr: customReport.unprivilegedMetrics.falseNegativeRate,
+                        acc: customReport.overallAccuracy
+                      },
+                      v2: {
+                        dir: v2CustomReport.disparateImpactRatio,
+                        eod: v2CustomReport.equalOpportunityDiff,
+                        fnr: v2CustomReport.unprivilegedMetrics.falseNegativeRate,
+                        acc: v2CustomReport.overallAccuracy
+                      }
+                    }
+                  : useDemoV2Compare
+                  ? {
+                      labelV1: `v1 Brut : ${modelDescriptor.name.split(':')[0]}`,
+                      labelV2: `v2 Débiaisé : ${modelDescriptor.name.split(':')[0]}`,
+                      v1: {
+                        dir: report.unmitigated.disparateImpactRatio,
+                        eod: report.unmitigated.equalOpportunityDiff,
+                        fnr: report.unmitigated.unprivilegedMetrics.falseNegativeRate,
+                        acc: report.unmitigated.overallAccuracy
+                      },
+                      v2: {
+                        dir: report.mitigated.disparateImpactRatio,
+                        eod: report.mitigated.equalOpportunityDiff,
+                        fnr: report.mitigated.unprivilegedMetrics.falseNegativeRate,
+                        acc: report.mitigated.overallAccuracy
+                      }
+                    }
+                  : null;
+
+              if (!comparison) {
+                return (
+                  <p className="text-xs text-slate-500">
+                    Chargez un fichier v1 ci-dessus puis importez sa version v2 corrigée (offre Pro), ou cliquez sur « Simuler v1 Brut vs v2 Débiaisé » pour visualiser les deltas instantanément.
+                  </p>
+                );
+              }
+
+              const rows = [
+                {
+                  metric: 'Disparate Impact Ratio (DIR)',
+                  v1: comparison.v1.dir.toFixed(3),
+                  v2: comparison.v2.dir.toFixed(3),
+                  delta: `${comparison.v2.dir - comparison.v1.dir >= 0 ? '+' : ''}${(comparison.v2.dir - comparison.v1.dir).toFixed(3)}`,
+                  improved: Math.abs(1 - comparison.v2.dir) < Math.abs(1 - comparison.v1.dir)
+                },
+                {
+                  metric: 'Equal Opportunity Diff (|EOD|)',
+                  v1: `${(Math.abs(comparison.v1.eod) * 100).toFixed(1)}%`,
+                  v2: `${(Math.abs(comparison.v2.eod) * 100).toFixed(1)}%`,
+                  delta: `${(Math.abs(comparison.v2.eod) - Math.abs(comparison.v1.eod)) * 100 >= 0 ? '+' : ''}${((Math.abs(comparison.v2.eod) - Math.abs(comparison.v1.eod)) * 100).toFixed(1)} pts`,
+                  improved: Math.abs(comparison.v2.eod) <= Math.abs(comparison.v1.eod)
+                },
+                {
+                  metric: 'Faux Négatifs Groupe Protégé (FNR)',
+                  v1: `${(comparison.v1.fnr * 100).toFixed(1)}%`,
+                  v2: `${(comparison.v2.fnr * 100).toFixed(1)}%`,
+                  delta: `${(comparison.v2.fnr - comparison.v1.fnr) * 100 >= 0 ? '+' : ''}${((comparison.v2.fnr - comparison.v1.fnr) * 100).toFixed(1)} pts`,
+                  improved: comparison.v2.fnr <= comparison.v1.fnr
+                },
+                {
+                  metric: 'Exactitude Globale',
+                  v1: `${(comparison.v1.acc * 100).toFixed(1)}%`,
+                  v2: `${(comparison.v2.acc * 100).toFixed(1)}%`,
+                  delta: `${(comparison.v2.acc - comparison.v1.acc) * 100 >= 0 ? '+' : ''}${((comparison.v2.acc - comparison.v1.acc) * 100).toFixed(1)} pts`,
+                  improved: comparison.v2.acc >= comparison.v1.acc - 0.015
+                }
+              ];
+
+              return (
+                <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] border-b border-slate-200">
+                      <tr>
+                        <th className="px-3 py-2.5">Indicateur</th>
+                        <th className="px-3 py-2.5 text-right">{comparison.labelV1}</th>
+                        <th className="px-3 py-2.5 text-right">{comparison.labelV2}</th>
+                        <th className="px-3 py-2.5 text-right">Delta (Δ)</th>
+                        <th className="px-3 py-2.5 text-center">Verdict</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+                      {rows.map((r) => (
+                        <tr key={r.metric}>
+                          <td className="px-3 py-2.5 font-sans font-semibold text-slate-900">{r.metric}</td>
+                          <td className="px-3 py-2.5 text-right text-slate-600">{r.v1}</td>
+                          <td className="px-3 py-2.5 text-right font-bold text-slate-900">{r.v2}</td>
+                          <td className={`px-3 py-2.5 text-right font-semibold ${r.improved ? 'text-emerald-700' : 'text-amber-700'}`}>
+                            {r.delta}
+                          </td>
+                          <td className="px-3 py-2.5 text-center font-sans text-[11px] font-semibold">
+                            <span className={r.improved ? 'text-emerald-700' : 'text-amber-700'}>
+                              {r.improved ? 'Amélioré' : 'À surveiller'}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              );
+            })()}
+          </div>
         </div>
       ) : (
         /* BUILT-IN 5 CLINICAL MODELS AUDIT */
@@ -631,7 +951,25 @@ export const FairnessAuditModule: React.FC<FairnessAuditModuleProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200"
               >
                 <FileDown className="w-3.5 h-3.5" />
-                <span>Télécharger Rapport PDF</span>
+                <span>Rapport PDF</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => downloadModelCardPdf(report, auditRef, isMitigated)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-800 bg-white hover:bg-slate-50 border border-slate-300"
+                title="Exporter la Model Card conforme EU AI Act / AMM en PDF"
+              >
+                <FileCheck2 className="w-3.5 h-3.5 text-emerald-700" />
+                <span>Model Card PDF</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => downloadModelCardJson(report, auditRef)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200"
+                title="Exporter la Model Card structurée au format JSON"
+              >
+                <FileJson className="w-3.5 h-3.5" />
+                <span>JSON</span>
               </button>
             </div>
           </div>
@@ -978,6 +1316,147 @@ export const FairnessAuditModule: React.FC<FairnessAuditModuleProps> = ({
                 })()}
               </svg>
             </div>
+          </div>
+
+          {/* Intersectional 2D Fairness Matrix (Heatmap) */}
+          <div className="bg-white p-5 rounded-xl border border-slate-200 space-y-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <Grid3X3 className="w-4 h-4 text-blue-700" />
+                  <span>Audit Intersectionnel (Matrice 2D des Sous-Groupes)</span>
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Croisez deux attributs démographiques pour révéler les biais cumulés invisibles sur un seul axe.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <select
+                  aria-label="Axe des lignes"
+                  value={interRowAxis}
+                  onChange={(e) => {
+                    const next = e.target.value as IntersectionalAxisKey;
+                    setInterRowAxis(next);
+                    if (next === interColAxis) {
+                      const alt: IntersectionalAxisKey[] = ['ageGroup', 'gender', 'socioeconomicStatus'];
+                      setInterColAxis(alt.find((a) => a !== next) || 'gender');
+                    }
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-medium text-slate-800"
+                >
+                  <option value="ageGroup">Lignes : Tranche d'âge</option>
+                  <option value="gender">Lignes : Sexe</option>
+                  <option value="socioeconomicStatus">Lignes : Statut social</option>
+                </select>
+                <span className="text-slate-400 font-mono">×</span>
+                <select
+                  aria-label="Axe des colonnes"
+                  value={interColAxis}
+                  onChange={(e) => {
+                    const next = e.target.value as IntersectionalAxisKey;
+                    setInterColAxis(next);
+                    if (next === interRowAxis) {
+                      const alt: IntersectionalAxisKey[] = ['ageGroup', 'gender', 'socioeconomicStatus'];
+                      setInterRowAxis(alt.find((a) => a !== next) || 'ageGroup');
+                    }
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-medium text-slate-800"
+                >
+                  <option value="socioeconomicStatus">Colonnes : Statut social</option>
+                  <option value="ageGroup">Colonnes : Tranche d'âge</option>
+                  <option value="gender">Colonnes : Sexe</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto border border-slate-200 rounded-lg">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-50 border-b border-slate-200 text-[10px] uppercase text-slate-600">
+                  <tr>
+                    <th className="px-3 py-2.5 font-semibold">
+                      {intersectionalMatrix.rowAxisLabel} \ {intersectionalMatrix.colAxisLabel}
+                    </th>
+                    {intersectionalMatrix.colLabels.map((col) => (
+                      <th key={col} className="px-3 py-2.5 font-semibold text-center">
+                        {col}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {intersectionalMatrix.rowLabels.map((row) => (
+                    <tr key={row}>
+                      <td className="px-3 py-2.5 font-semibold text-slate-900 bg-slate-50/70 whitespace-nowrap">
+                        {row}
+                      </td>
+                      {intersectionalMatrix.colLabels.map((col) => {
+                        const cell = intersectionalMatrix.cells.find(
+                          (c) => c.rowLabel === row && c.colLabel === col
+                        );
+                        if (!cell || cell.count === 0) {
+                          return (
+                            <td key={col} className="px-3 py-2.5 text-center font-mono text-slate-400">
+                              —
+                            </td>
+                          );
+                        }
+                        const level =
+                          cell.ratioVsBest < 0.72
+                            ? {
+                                label: 'Critique',
+                                cls: 'bg-rose-50 border-rose-200 text-rose-900'
+                              }
+                            : cell.ratioVsBest < 0.86
+                            ? {
+                                label: 'Vigilance',
+                                cls: 'bg-amber-50 border-amber-200 text-amber-900'
+                              }
+                            : {
+                                label: 'Équilibré',
+                                cls: 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                              };
+
+                        return (
+                          <td key={col} className="p-2 text-center align-middle">
+                            <div className={`rounded-lg border p-2.5 space-y-1 font-mono tabular-nums ${level.cls}`}>
+                              <div className="flex items-center justify-between text-[10px] font-sans font-bold">
+                                <span>{level.label}</span>
+                                <span className="font-mono font-normal opacity-80">n={cell.count}</span>
+                              </div>
+                              <div className="text-sm font-bold">
+                                Sél+ {(cell.positiveRate * 100).toFixed(1)}%
+                              </div>
+                              <div className="text-[10px] opacity-85">
+                                TPR {(cell.truePositiveRate * 100).toFixed(0)}% · FNR {(cell.falseNegativeRate * 100).toFixed(0)}%
+                              </div>
+                            </div>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {intersectionalMatrix.mostDisadvantaged && (
+              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                <div>
+                  <span className="font-semibold text-slate-900">Sous-groupe le plus exposé : </span>
+                  <span className="font-mono text-rose-700 font-semibold">
+                    {intersectionalMatrix.mostDisadvantaged.rowLabel} × {intersectionalMatrix.mostDisadvantaged.colLabel}
+                  </span>
+                  <span className="text-slate-600 ml-2">
+                    (Sél+ {(intersectionalMatrix.mostDisadvantaged.positiveRate * 100).toFixed(1)}%, FNR{' '}
+                    {(intersectionalMatrix.mostDisadvantaged.falseNegativeRate * 100).toFixed(1)}%, n=
+                    {intersectionalMatrix.mostDisadvantaged.count})
+                  </span>
+                </div>
+                <span className="font-mono text-[11px] font-semibold text-slate-800 shrink-0">
+                  Écart max : {(intersectionalMatrix.maxGapPositiveRate * 100).toFixed(1)} pts
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Cohort Inspection Table with Pagination */}

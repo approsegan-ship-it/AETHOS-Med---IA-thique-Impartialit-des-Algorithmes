@@ -346,3 +346,116 @@ export function downloadPatientNoticePdf(modelName: string, patient: ClinicalPat
   addDisclaimerFooter(doc);
   doc.save(`Notice_Patient_${patient.id}.pdf`);
 }
+
+export function downloadModelCardPdf(
+  report: ModelFairnessReport,
+  auditRef: string,
+  isMitigated: boolean
+) {
+  const doc = new jsPDF();
+  const descriptor = CLINICAL_MODELS[report.modelId];
+  const active = isMitigated ? report.mitigated : report.unmitigated;
+
+  addPdfHeader(
+    doc,
+    'Model Card — Fiche de Transparence Algorithmique (EU AI Act / AMM)',
+    `Système : ${descriptor.name}  |  Classe de risque : ${descriptor.riskClass}`,
+    `MC-${auditRef}`
+  );
+
+  autoTable(doc, {
+    startY: 54,
+    head: [['Section Model Card', 'Détails & Périmètre Documenté']],
+    body: [
+      ['1. Usage prévu', `${descriptor.description} (Domaine : ${descriptor.category}).`],
+      ['2. Usages hors périmètre', 'Décision clinique autonome, diagnostic sans supervision humaine, déploiement sur population non évaluée.'],
+      ['3. Variables d\'entrée types', descriptor.defaultVariables],
+      ['4. Doctrine d\'allocation', `${descriptor.defaultDoctrine} — ${descriptor.ammChapterLink}.`],
+      ['5. Attribut protégé audité', `${descriptor.protectedGroup.label} (${descriptor.protectedGroup.privilegedValue} vs ${descriptor.protectedGroup.unprivilegedValue}). ${descriptor.protectedGroup.rationale}`],
+      ['6. Cohorte & Seuil actif', `${report.totalPatients} dossiers synthétiques · Seuil décisionnel : ${report.threshold.toFixed(2)} · Régime affiché : ${isMitigated ? 'Débiaisé (Mitigé)' : 'Historique Brut'}.`],
+      ['7. Risque éthique identifié', descriptor.ethicalDilemmaSummary]
+    ],
+    styles: { fontSize: 8.2, cellPadding: 3 },
+    headStyles: { fillColor: [15, 23, 42], textColor: 255 },
+    columnStyles: { 0: { cellWidth: 48, fontStyle: 'bold' } }
+  });
+
+  const y2 = (doc as any).lastAutoTable?.finalY || 140;
+  autoTable(doc, {
+    startY: y2 + 6,
+    head: [['Métrique d\'Équité', 'Modèle Brut', 'Modèle Débiaisé', 'Statut Actif']],
+    body: [
+      ['Disparate Impact Ratio (DIR)', report.unmitigated.disparateImpactRatio.toFixed(3), report.mitigated.disparateImpactRatio.toFixed(3), active.status],
+      ['Equal Opportunity Diff (EOD)', `${(report.unmitigated.equalOpportunityDiff * 100).toFixed(1)}%`, `${(report.mitigated.equalOpportunityDiff * 100).toFixed(1)}%`, 'Cible < ±10%'],
+      ['Statistical Parity Diff (SPD)', `${(report.unmitigated.statisticalParityDiff * 100).toFixed(1)}%`, `${(report.mitigated.statisticalParityDiff * 100).toFixed(1)}%`, 'Proche de 0%'],
+      ['Average Odds Diff (AOD)', `${(report.unmitigated.averageOddsDiff * 100).toFixed(1)}%`, `${(report.mitigated.averageOddsDiff * 100).toFixed(1)}%`, 'Cible < 10%'],
+      ['Faux Négatifs Groupe Protégé', `${(report.unmitigated.unprivilegedMetrics.falseNegativeRate * 100).toFixed(1)}%`, `${(report.mitigated.unprivilegedMetrics.falseNegativeRate * 100).toFixed(1)}%`, 'Sous-détection'],
+      ['Exactitude Globale', `${(report.unmitigated.overallAccuracy * 100).toFixed(1)}%`, `${(report.mitigated.overallAccuracy * 100).toFixed(1)}%`, `VP/FP/VN/FN calculés`]
+    ],
+    styles: { fontSize: 8.2, cellPadding: 3 },
+    headStyles: { fillColor: [29, 78, 216], textColor: 255 }
+  });
+
+  const y3 = (doc as any).lastAutoTable?.finalY || 210;
+  autoTable(doc, {
+    startY: y3 + 6,
+    head: [['Obligation de Gouvernance', 'Mesure associée dans AETHOS-Med']],
+    body: [
+      ['Supervision Humaine (Art. 14 EU AI Act / Genève)', 'Décision souveraine réservée au médecin ; mécanisme de dérogation documenté.'],
+      ['Information Patient (Manuel AMM p. 43–47)', 'Notice patient exportable en PDF avec droit de refus et de second avis.'],
+      ['Surveillance Post-Déploiement', 'Audit périodique CSV/JSON local sans transfert de données de santé.']
+    ],
+    styles: { fontSize: 8, cellPadding: 2.8 },
+    headStyles: { fillColor: [5, 150, 105], textColor: 255 }
+  });
+
+  addDisclaimerFooter(doc);
+  doc.save(`AETHOS-Med_ModelCard_${report.modelId}_${auditRef}.pdf`);
+}
+
+export function downloadModelCardJson(
+  report: ModelFairnessReport,
+  auditRef: string
+) {
+  const descriptor = CLINICAL_MODELS[report.modelId];
+  const payload = {
+    schema: 'AETHOS-Med-ModelCard-v1',
+    auditRef,
+    generatedAt: new Date().toISOString(),
+    disclaimer: DISCLAIMER_TEXT,
+    model: {
+      id: descriptor.id,
+      name: descriptor.name,
+      category: descriptor.category,
+      riskClass: descriptor.riskClass,
+      description: descriptor.description,
+      inputVariables: descriptor.defaultVariables,
+      allocationDoctrine: descriptor.defaultDoctrine,
+      ammReference: descriptor.ammChapterLink,
+      protectedGroup: descriptor.protectedGroup
+    },
+    evaluation: {
+      datasetType: 'synthetic-reference-cohort',
+      sampleSize: report.totalPatients,
+      threshold: report.threshold,
+      unmitigated: report.unmitigated,
+      mitigated: report.mitigated
+    },
+    governance: {
+      humanOversightRequired: true,
+      outOfScopeUses: [
+        'Décision clinique autonome',
+        'Validation réglementaire DM/SaMD sans étude clinique indépendante'
+      ]
+    }
+  };
+
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `AETHOS-Med_ModelCard_${report.modelId}_${auditRef}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+

@@ -2,8 +2,8 @@ import React, { useMemo } from 'react';
 import { ModelId } from '../types/ethics';
 import { CLINICAL_MODELS } from '../data/clinicalModels';
 import { computeModelReport } from '../utils/fairnessCalculator';
-import { downloadFairnessAuditPdf } from '../utils/pdfGenerator';
-import { X, Printer, ShieldCheck, Award, CheckCircle2, FileBadge, FileDown, AlertTriangle } from 'lucide-react';
+import { downloadFairnessAuditPdf, downloadModelCardPdf, downloadModelCardJson } from '../utils/pdfGenerator';
+import { X, Printer, ShieldCheck, Award, CheckCircle2, FileBadge, FileDown, AlertTriangle, FileJson } from 'lucide-react';
 
 interface AuditReportModalProps {
   isOpen: boolean;
@@ -34,26 +34,42 @@ export const AuditReportModal: React.FC<AuditReportModalProps> = ({
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
       <div className="bg-white rounded-xl max-w-4xl w-full border border-slate-200 shadow-2xl overflow-hidden my-8">
         {/* Modal Toolbar */}
-        <div className="bg-slate-900 text-white px-6 py-3.5 flex items-center justify-between no-print">
+        <div className="bg-slate-900 text-white px-6 py-3.5 flex flex-wrap items-center justify-between gap-2 no-print">
           <div className="flex items-center gap-2">
             <FileBadge className="w-5 h-5 text-blue-400" />
             <span className="font-bold text-sm tracking-tight">
-              AETHOS-Med — Rapport & Certificat d'Audit ({auditRef})
+              AETHOS-Med — Rapport &amp; Model Card ({auditRef})
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => downloadFairnessAuditPdf(report, auditRef, isMitigated)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors whitespace-nowrap"
             >
               <FileDown className="w-3.5 h-3.5" />
-              <span>Télécharger PDF</span>
+              <span>Rapport PDF</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => downloadModelCardPdf(report, auditRef, isMitigated)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors whitespace-nowrap"
+            >
+              <FileDown className="w-3.5 h-3.5" />
+              <span>Model Card PDF</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => downloadModelCardJson(report, auditRef)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors whitespace-nowrap"
+            >
+              <FileJson className="w-3.5 h-3.5" />
+              <span>JSON</span>
             </button>
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors whitespace-nowrap"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Imprimer</span>
