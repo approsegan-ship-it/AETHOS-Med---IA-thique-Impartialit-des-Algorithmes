@@ -1,0 +1,6 @@
+{
+  "name": "AETHOS-Med - IA Éthique & Impartialité des Algorithmes",
+  "description": "Plateforme d'audit scientifique, de transparence et de garantie d'impartialité des algorithmes de décision clinique, alignée sur le Manuel d'Éthique Médicale de l'AMM.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

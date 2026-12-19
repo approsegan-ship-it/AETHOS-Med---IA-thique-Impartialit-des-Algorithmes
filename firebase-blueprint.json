@@ -1,0 +1,322 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil utilisateur AETHOS-Med incluant le rôle, le forfait d'abonnement et le quota d'audit IA.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Identifiant Firebase Auth de l'utilisateur.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Adresse email vérifiée de l'utilisateur.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Nom affiché de l'utilisateur.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "organization": {
+          "type": "string",
+          "description": "Établissement hospitalier, comité d'éthique ou laboratoire.",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "admin"],
+          "description": "Rôle d'accès sur la plateforme."
+        },
+        "plan": {
+          "type": "string",
+          "enum": ["free", "pro", "enterprise"],
+          "description": "Niveau d'abonnement commercial actif."
+        },
+        "aiQuotaUsed": {
+          "type": "integer",
+          "description": "Nombre d'audits IA Gemini consommés."
+        },
+        "aiQuotaLimit": {
+          "type": "integer",
+          "description": "Quota mensuel d'audits IA autorisé par le forfait."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de création."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de dernière mise à jour."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "organization",
+        "role",
+        "plan",
+        "aiQuotaUsed",
+        "aiQuotaLimit",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Registre des administrateurs autorisés de la plateforme.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "grantedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "AuditRecord": {
+      "title": "AuditRecord",
+      "description": "Archive persistante d'un audit d'impartialité ou d'un audit IA déontologique.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "auditType": {
+          "type": "string",
+          "enum": ["fairness", "gemini", "custom-csv"]
+        },
+        "modelName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "summaryScore": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "threshold": {
+          "type": "number"
+        },
+        "summaryText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "ownerEmail",
+        "auditType",
+        "modelName",
+        "summaryScore",
+        "status",
+        "threshold",
+        "summaryText",
+        "createdAt"
+      ]
+    },
+    "UpgradeRequest": {
+      "title": "UpgradeRequest",
+      "description": "Demande d'activation ou de mise à niveau d'abonnement Pro / Enterprise soumise par un utilisateur.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "organization": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "requestedPlan": {
+          "type": "string",
+          "enum": ["pro", "enterprise"]
+        },
+        "justification": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "reviewedBy": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "ownerEmail",
+        "organization",
+        "requestedPlan",
+        "justification",
+        "status",
+        "reviewedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CommercialInquiry": {
+      "title": "CommercialInquiry",
+      "description": "Demande commerciale B2B, licence marque blanche ou offre d'acquisition de la plateforme.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "organization": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "inquiryType": {
+          "type": "string",
+          "enum": ["saas-pro", "saas-enterprise", "white-label", "site-acquisition", "demo"]
+        },
+        "budgetOrPlan": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "message": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 2000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["new", "contacted", "qualified", "closed"]
+        },
+        "adminNotes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "ownerEmail",
+        "fullName",
+        "organization",
+        "inquiryType",
+        "budgetOrPlan",
+        "message",
+        "status",
+        "adminNotes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil privé, rôle et quota d'abonnement de chaque utilisateur."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Liste de contrôle d'accès administrateur (RBAC)."
+    },
+    "/auditLogs/{auditId}": {
+      "schema": { "$ref": "#/entities/AuditRecord" },
+      "description": "Historique des audits enregistrés par les utilisateurs."
+    },
+    "/upgradeRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/UpgradeRequest" },
+      "description": "Demandes de passage aux forfaits Pro et Institution soumises à l'administration."
+    },
+    "/commercialInquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/CommercialInquiry" },
+      "description": "Demandes commerciales, devis institutionnels, licences marque blanche et offres d'acquisition du site."
+    }
+  }
+}
