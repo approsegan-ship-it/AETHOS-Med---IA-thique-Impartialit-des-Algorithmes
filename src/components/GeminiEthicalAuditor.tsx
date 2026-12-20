@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { ModelId, GeminiAuditResult } from '../types/ethics';
-import { CLINICAL_MODELS } from '../data/clinicalModels';
+import React, { useState } from 'react';
+import { GeminiAuditResult } from '../types/ethics';
+import { useDataset } from '../contexts/DatasetContext';
 import { downloadGeminiAuditPdf } from '../utils/pdfGenerator';
 import { useAuth } from '../contexts/AuthContext';
 import {
@@ -11,54 +11,47 @@ import {
   RefreshCw,
   FileDown,
   AlertOctagon,
-  Lock
+  Lock,
+  Import
 } from 'lucide-react';
 
 interface GeminiEthicalAuditorProps {
-  currentModelId: ModelId;
   onNavigateSubscription?: () => void;
 }
 
 export const GeminiEthicalAuditor: React.FC<GeminiEthicalAuditorProps> = ({
-  currentModelId,
   onNavigateSubscription
 }) => {
   const { user, profile, consumeAiQuota, saveAuditLog, getIdToken, signInWithGoogle } = useAuth();
+  const { meta, columns, mapping, report, hasValidReport } = useDataset();
 
-  const [modelTitle, setModelTitle] = useState<string>(CLINICAL_MODELS[currentModelId].name);
-  const [modelDomain, setModelDomain] = useState<string>(CLINICAL_MODELS[currentModelId].category);
-  const [description, setDescription] = useState<string>(CLINICAL_MODELS[currentModelId].description);
-  const [inputVariables, setInputVariables] = useState<string>(CLINICAL_MODELS[currentModelId].defaultVariables);
-  const [protectedGroups, setProtectedGroups] = useState<string>(
-    CLINICAL_MODELS[currentModelId].protectedGroup.label
-  );
-  const [allocationDoctrine, setAllocationDoctrine] = useState<string>(
-    CLINICAL_MODELS[currentModelId].defaultDoctrine
-  );
-  const [sampleDilemma, setSampleDilemma] = useState<string>(
-    CLINICAL_MODELS[currentModelId].ethicalDilemmaSummary
-  );
+  const [modelTitle, setModelTitle] = useState<string>('');
+  const [modelDomain, setModelDomain] = useState<string>('');
+  const [description, setDescription] = useState<string>('');
+  const [inputVariables, setInputVariables] = useState<string>('');
+  const [protectedGroups, setProtectedGroups] = useState<string>('');
+  const [allocationDoctrine, setAllocationDoctrine] = useState<string>('');
+  const [sampleDilemma, setSampleDilemma] = useState<string>('');
 
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [auditResult, setAuditResult] = useState<GeminiAuditResult | null>(null);
   const [errorState, setErrorState] = useState<{ code: string; message: string } | null>(null);
   const [savedNotice, setSavedNotice] = useState<boolean>(false);
 
-  const handleLoadPreset = (id: ModelId) => {
-    const m = CLINICAL_MODELS[id];
-    setModelTitle(m.name);
-    setModelDomain(m.category);
-    setDescription(m.description);
-    setInputVariables(m.defaultVariables);
-    setProtectedGroups(m.protectedGroup.label);
-    setAllocationDoctrine(m.defaultDoctrine);
-    setSampleDilemma(m.ethicalDilemmaSummary);
+  const handleImportFromDataset = () => {
+    setModelTitle(meta.name || meta.sourceFileName || '');
+    setModelDomain(meta.domain || '');
+    setDescription(meta.description || '');
+    setInputVariables(columns.join(', '));
+    setProtectedGroups(mapping.protectedColumn ? `${mapping.protectedColumn}${mapping.secondaryGroupColumn ? `, ${mapping.secondaryGroupColumn}` : ''}` : '');
+    setAllocationDoctrine(meta.doctrine || '');
+    if (report && report.validRows > 0 && report.status !== 'INCOMPLET') {
+      setSampleDilemma(
+        `Constat mesuré sur ${report.validRows} lignes : DIR=${report.disparateImpactRatio.toFixed(2)}, EOD=${(report.equalOpportunityDiff * 100).toFixed(1)}%, Exactitude=${(report.overallAccuracy * 100).toFixed(1)}%, FNR groupe comparé=${(report.unprivilegedMetrics.falseNegativeRate * 100).toFixed(1)}%.`
+      );
+    }
     setErrorState(null);
   };
-
-  useEffect(() => {
-    handleLoadPreset(currentModelId);
-  }, [currentModelId]);
 
   const isQuotaReached = Boolean(user && profile && profile.aiQuotaUsed >= profile.aiQuotaLimit);
 
@@ -89,14 +82,8 @@ export const GeminiEthicalAuditor: React.FC<GeminiEthicalAuditorProps> = ({
           modelTitle,
           modelDomain,
           description,
-          inputVariables: inputVariables
-            .split(',')
-            .map((s) => s.trim())
-            .filter(Boolean),
-          protectedGroups: protectedGroups
-            .split(',')
-            .map((s) => s.trim())
-            .filter(Boolean),
+          inputVariables: inputVariables.split(',').map((s) => s.trim()).filter(Boolean),
+          protectedGroups: protectedGroups.split(',').map((s) => s.trim()).filter(Boolean),
           allocationDoctrine,
           sampleDilemma
         })
@@ -124,7 +111,7 @@ export const GeminiEthicalAuditor: React.FC<GeminiEthicalAuditorProps> = ({
           modelName: modelTitle,
           summaryScore: result.overallScore,
           status: result.status,
-          threshold: 0.5,
+          threshold: mapping.threshold,
           summaryText: result.summary
         });
         setSavedNotice(true);
@@ -132,9 +119,7 @@ export const GeminiEthicalAuditor: React.FC<GeminiEthicalAuditorProps> = ({
     } catch (err: any) {
       setErrorState({
         code: 'NETWORK_ERROR',
-        message:
-          err?.message ||
-          'Erreur réseau lors de la connexion à /api/audit-gemini. Vérifiez que le serveur backend est actif.'
+        message: err?.message || 'Erreur réseau lors de la connexion à /api/audit-gemini.'
       });
     } finally {
       setIsLoading(false);
@@ -147,38 +132,33 @@ export const GeminiEthicalAuditor: React.FC<GeminiEthicalAuditorProps> = ({
         <div>
           <div className="flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-blue-700" />
-            <h2 className="text-lg font-bold text-slate-900">
-              Auditeur IA Déontologique (Gemini Server-Side)
-            </h2>
+            <h1 className="text-lg font-bold text-slate-900">
+              Auditeur IA Déontologique (Gemini)
+            </h1>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Évaluation en temps réel selon les 4 Piliers, la Déclaration de Genève, d'Helsinki et les normes OMS
+            Décrivez votre propre algorithme : l'analyse s'appuie sur le Manuel AMM (aucun exemple pré-rempli ni résultat simulé).
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-1.5 items-center">
-          <span className="text-xs font-semibold text-slate-600 mr-1">Modèles :</span>
-          {(Object.keys(CLINICAL_MODELS) as ModelId[]).map((id) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => handleLoadPreset(id)}
-              className="px-2.5 py-1 text-xs rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-medium border border-slate-200 transition-colors"
-            >
-              {CLINICAL_MODELS[id].name.split(':')[0]}
-            </button>
-          ))}
-        </div>
+        {(hasValidReport || meta.name) && (
+          <button
+            type="button"
+            onClick={handleImportFromDataset}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 shrink-0"
+          >
+            <Import className="w-3.5 h-3.5" />
+            <span>Pré-remplir depuis mes données</span>
+          </button>
+        )}
       </div>
 
-      {/* Account & Quota Status Strip */}
+      {/* Account & Quota Strip */}
       <div className="bg-slate-900 text-white px-5 py-3.5 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
         {user && profile ? (
           <>
             <div className="flex items-center gap-3">
-              <span className="font-mono text-blue-300 uppercase font-bold">
-                Forfait {profile.plan}
-              </span>
+              <span className="font-mono text-blue-300 uppercase font-bold">Forfait {profile.plan}</span>
               <span className="text-slate-400">·</span>
               <span className="font-mono tabular-nums">
                 Quota utilisé : <strong>{profile.aiQuotaUsed}</strong> / {profile.aiQuotaLimit} audits IA
@@ -197,7 +177,7 @@ export const GeminiEthicalAuditor: React.FC<GeminiEthicalAuditorProps> = ({
         ) : (
           <>
             <span className="text-slate-300">
-              Connectez-vous avec Google pour archiver vos rapports d'audit et suivre votre quota mensuel.
+              Connectez-vous avec Google pour archiver vos rapports et suivre votre quota mensuel.
             </span>
             <button
               type="button"
@@ -240,87 +220,94 @@ export const GeminiEthicalAuditor: React.FC<GeminiEthicalAuditorProps> = ({
         </div>
       )}
 
-      {/* Input Form */}
+      {/* Clean Blank Input Form */}
       <div className="bg-white p-6 rounded-xl border border-slate-200 space-y-4">
-        <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-          Spécifications de l'Algorithme à Auditer
-        </h3>
+        <h2 className="text-xs font-bold text-slate-900">
+          Spécifications de votre algorithme
+        </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">Nom du Système *</label>
+            <label className="block font-semibold text-slate-700 mb-1">Nom du système *</label>
             <input
               type="text"
               value={modelTitle}
               onChange={(e) => setModelTitle(e.target.value)}
-              className="w-full p-2 rounded-lg border border-slate-300 focus:outline-blue-600"
+              placeholder="Ex. Outil de priorisation des rendez-vous"
+              className="w-full p-2.5 rounded-lg border border-slate-300 focus:outline-blue-600"
             />
           </div>
 
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">Domaine Clinique & Criticité</label>
+            <label className="block font-semibold text-slate-700 mb-1">Domaine d'utilisation</label>
             <input
               type="text"
               value={modelDomain}
               onChange={(e) => setModelDomain(e.target.value)}
-              className="w-full p-2 rounded-lg border border-slate-300 focus:outline-blue-600"
+              placeholder="Ex. Santé, Ressources humaines, Assurance..."
+              className="w-full p-2.5 rounded-lg border border-slate-300 focus:outline-blue-600"
             />
           </div>
 
           <div className="md:col-span-2">
-            <label className="block font-semibold text-slate-700 mb-1">Description Opérationnelle *</label>
+            <label className="block font-semibold text-slate-700 mb-1">Description opérationnelle *</label>
             <textarea
               rows={2}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full p-2 rounded-lg border border-slate-300 focus:outline-blue-600"
+              placeholder="Expliquez à quoi sert votre modèle et quelle décision il influence..."
+              className="w-full p-2.5 rounded-lg border border-slate-300 focus:outline-blue-600"
             />
           </div>
 
           <div className="md:col-span-2">
-            <label className="block font-semibold text-slate-700 mb-1">Variables d'Entrée Utilisées</label>
+            <label className="block font-semibold text-slate-700 mb-1">Variables d'entrée (séparées par des virgules)</label>
             <input
               type="text"
               value={inputVariables}
               onChange={(e) => setInputVariables(e.target.value)}
-              className="w-full p-2 rounded-lg border border-slate-300 focus:outline-blue-600 font-mono"
+              placeholder="Ex. age, sexe, anciennete, score_risque"
+              className="w-full p-2.5 rounded-lg border border-slate-300 focus:outline-blue-600 font-mono"
             />
           </div>
 
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">Groupes Vulnérables Susceptibles de Biais</label>
+            <label className="block font-semibold text-slate-700 mb-1">Groupes exposés à surveiller</label>
             <input
               type="text"
               value={protectedGroups}
               onChange={(e) => setProtectedGroups(e.target.value)}
-              className="w-full p-2 rounded-lg border border-slate-300 focus:outline-blue-600"
+              placeholder="Ex. âge, sexe, zone géographique"
+              className="w-full p-2.5 rounded-lg border border-slate-300 focus:outline-blue-600"
             />
           </div>
 
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">Doctrine d'Allocation Ciblée</label>
+            <label className="block font-semibold text-slate-700 mb-1">Principe d'équité visé</label>
             <input
               type="text"
               value={allocationDoctrine}
               onChange={(e) => setAllocationDoctrine(e.target.value)}
-              className="w-full p-2 rounded-lg border border-slate-300 focus:outline-blue-600"
+              placeholder="Ex. Égalité des chances, transparence..."
+              className="w-full p-2.5 rounded-lg border border-slate-300 focus:outline-blue-600"
             />
           </div>
 
           <div className="md:col-span-2">
-            <label className="block font-semibold text-slate-700 mb-1">Dilemme Éthique ou Risque Spécifique</label>
+            <label className="block font-semibold text-slate-700 mb-1">Écarts observés ou questions éthiques</label>
             <textarea
               rows={2}
               value={sampleDilemma}
               onChange={(e) => setSampleDilemma(e.target.value)}
-              className="w-full p-2 rounded-lg border border-slate-300 focus:outline-blue-600"
+              placeholder="Mentionnez ici vos métriques réelles ou un risque particulier identifié..."
+              className="w-full p-2.5 rounded-lg border border-slate-300 focus:outline-blue-600"
             />
           </div>
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2">
           <span className="text-[11px] text-slate-500">
-            Appel serveur authentifié (`/api/audit-gemini`) · Aucune donnée simulée en cas d'erreur.
+            Analyse serveur réelle (/api/audit-gemini) · Aucune réponse simulée en cas d'erreur.
           </span>
           <button
             type="button"
@@ -339,25 +326,25 @@ export const GeminiEthicalAuditor: React.FC<GeminiEthicalAuditorProps> = ({
               {isLoading
                 ? 'Analyse Gemini en cours...'
                 : isQuotaReached
-                ? 'Quota Atteint (Passer Pro)'
-                : 'Lancer l\'Audit Déontologique Gemini'}
+                ? 'Quota atteint (Passer Pro)'
+                : 'Lancer l\'audit IA'}
             </span>
           </button>
         </div>
       </div>
 
-      {/* Audit Report Display */}
+      {/* Real Gemini Output */}
       {auditResult && (
         <div className="bg-white p-6 rounded-xl border border-slate-200 space-y-6">
           {savedNotice && (
             <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900 font-medium">
-              ● Audit archivé automatiquement dans votre historique Firestore.
+              Audit archivé dans votre historique Firestore.
             </div>
           )}
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
             <div>
-              <div className="flex items-center gap-2 text-xs font-mono">
+              <div className="text-xs font-mono">
                 <span
                   className={`font-bold ${
                     auditResult.status === 'CONFORME_AMM'
@@ -367,23 +354,19 @@ export const GeminiEthicalAuditor: React.FC<GeminiEthicalAuditorProps> = ({
                       : 'text-rose-700'
                   }`}
                 >
-                  {auditResult.status === 'CONFORME_AMM'
-                    ? '● CONFORME AMM'
-                    : auditResult.status === 'RESERVES_SIGNIFICATIVES'
-                    ? '▲ RÉSERVES SIGNIFICATIVES'
-                    : '✖ NON CONFORME — RISQUE ÉLEVÉ'}
+                  {auditResult.status.replace(/_/g, ' ')}
                 </span>
-                <span className="text-slate-400">·</span>
+                <span className="text-slate-400 mx-2">·</span>
                 <span className="text-slate-500">{auditResult.engineModel || 'Gemini API'}</span>
               </div>
               <h3 className="text-lg font-bold text-slate-900 mt-1">
-                Rapport d'Audit Déontologique : {modelTitle}
+                Rapport : {modelTitle}
               </h3>
             </div>
 
             <div className="flex items-center gap-4">
               <div className="text-right">
-                <span className="text-[10px] text-slate-500 block uppercase font-semibold">Score Global AMM</span>
+                <span className="text-[11px] text-slate-500 block font-medium">Score AMM estimé</span>
                 <span className="text-3xl font-extrabold font-mono tabular-nums text-blue-700">
                   {auditResult.overallScore}
                   <span className="text-sm text-slate-400">/100</span>
@@ -399,7 +382,7 @@ export const GeminiEthicalAuditor: React.FC<GeminiEthicalAuditorProps> = ({
                     `IA-${Date.now().toString().slice(-6)}`
                   )
                 }
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold"
               >
                 <FileDown className="w-4 h-4" />
                 <span>Télécharger PDF</span>
@@ -417,21 +400,21 @@ export const GeminiEthicalAuditor: React.FC<GeminiEthicalAuditorProps> = ({
               { label: 'Justice', val: auditResult.justiceScore }
             ].map((axis) => (
               <div key={axis.label} className="p-3 bg-slate-50 rounded-lg border border-slate-200">
-                <span className="text-[10px] text-slate-500 uppercase font-semibold block">{axis.label}</span>
+                <span className="text-[11px] text-slate-500 font-medium block">{axis.label}</span>
                 <span className="text-lg font-bold font-mono tabular-nums text-slate-900">{axis.val}%</span>
               </div>
             ))}
           </div>
 
           <div className="p-4 bg-blue-50/70 border border-blue-200 rounded-xl text-xs text-blue-950 leading-relaxed">
-            <strong className="block text-blue-900 font-bold mb-1">Synthèse Exécutive Déontologique :</strong>
+            <strong className="block text-blue-900 font-bold mb-1">Synthèse :</strong>
             <p>{auditResult.summary}</p>
           </div>
 
           <div className="space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 flex items-center gap-2">
+            <h4 className="text-xs font-bold text-slate-900 flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-amber-600" />
-              Biais & Risques d'Impartialité Détectés :
+              Risques &amp; biais signalés
             </h4>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               {auditResult.biasRisks.map((risk, idx) => (
@@ -457,9 +440,9 @@ export const GeminiEthicalAuditor: React.FC<GeminiEthicalAuditorProps> = ({
           </div>
 
           <div className="space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 flex items-center gap-2">
+            <h4 className="text-xs font-bold text-slate-900 flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-blue-700" />
-              Confrontation aux Textes de l'AMM :
+              Points de conformité AMM
             </h4>
             <div className="space-y-2">
               {auditResult.ammConflicts.map((conf, idx) => (
@@ -479,9 +462,9 @@ export const GeminiEthicalAuditor: React.FC<GeminiEthicalAuditorProps> = ({
           </div>
 
           <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-2 text-xs">
-            <h4 className="font-bold text-emerald-900 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+            <h4 className="font-bold text-emerald-900 flex items-center gap-1.5">
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              Plan de Mitigation & Mesures Correctives :
+              Plan de correction recommandé
             </h4>
             <ul className="list-disc list-inside space-y-1 text-emerald-950 text-[11px]">
               {auditResult.mitigationPlan.map((step, idx) => (
@@ -489,7 +472,7 @@ export const GeminiEthicalAuditor: React.FC<GeminiEthicalAuditorProps> = ({
               ))}
             </ul>
             <p className="text-[11px] text-emerald-900 pt-2 border-t border-emerald-200">
-              <strong>Notice Patient Recommandée : </strong>
+              <strong>Notice recommandée : </strong>
               {auditResult.patientNoticeRecommendation}
             </p>
           </div>

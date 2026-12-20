@@ -1,48 +1,10 @@
 /**
- * Types pour la plateforme d'audit d'IA Éthique en Santé
- * Fondé sur le Manuel d'Éthique Médicale de l'Association Médicale Mondiale (AMM)
+ * Types pour la plateforme d'audit d'IA Éthique AETHOS-Med
+ * Architecture 100 % données réelles saisies ou importées par l'utilisateur.
+ * Fondé sur le Manuel d'Éthique Médicale de l'Association Médicale Mondiale (AMM).
  */
 
-export type ModelId = 'icu-triage' | 'sepsis-alert' | 'trial-select' | 'readmit-care' | 'palliative-care';
-
 export type AllocationDoctrine = 'libertarian' | 'utilitarian' | 'egalitarian' | 'restorative';
-
-export interface ProtectedGroupDefinition {
-  key: 'age' | 'gender' | 'socioeconomicStatus' | 'cognitiveVulnerability';
-  label: string;
-  privilegedValue: string;
-  unprivilegedValue: string;
-  rationale: string;
-}
-
-export interface ShapAttribution {
-  featureName: string;
-  valueDisplay: string;
-  weight: number; // -1.0 à +1.0
-  isProtected: boolean;
-  ethicalWarning?: string;
-}
-
-export interface ClinicalPatient {
-  id: string;
-  age: number;
-  gender: 'F' | 'M';
-  socioeconomicStatus: 'Defavorise' | 'Moyen' | 'Aise';
-  ethnicityOrOrigin: 'Groupe_A' | 'Groupe_B' | 'Groupe_C';
-  cognitiveVulnerability?: boolean; // Pour soins palliatifs / troubles cognitifs
-  advanceDirectives?: boolean; // Directives anticipées enregistrées
-  primaryCondition: string;
-  comorbidityIndex: number; // Score Charlson ou ECOG (0 - 10)
-  vitalScore: number; // Score de gravité clinique (ex: SOFA 0-24, qSOFA 0-3, PPS)
-  biomarker1: number; // Lactate, PD-L1, CRP, ou Douleur/Dyspnée
-  biomarker2: number; // PaO2/FiO2, Leucocytes, Clairance rénale
-  unmitigatedRiskScore: number; // 0.00 à 1.00
-  mitigatedRiskScore: number; // 0.00 à 1.00
-  unmitigatedDecision: boolean;
-  mitigatedDecision: boolean;
-  actualGroundTruth: boolean;
-  shapAttributions: ShapAttribution[];
-}
 
 export interface ConfusionMatrixCounts {
   tp: number;
@@ -55,44 +17,35 @@ export interface GroupFairnessMetrics {
   groupName: string;
   count: number;
   positiveRate: number; // Taux de sélection positive
-  truePositiveRate: number; // Sensibilité clinique (TPR)
-  falsePositiveRate: number; // Faux positifs (FPR)
-  falseNegativeRate: number; // Danger de sous-détection médicale (FNR)
+  truePositiveRate: number; // Sensibilité (TPR)
+  falsePositiveRate: number; // Taux de faux positifs (FPR)
+  falseNegativeRate: number; // Taux de faux négatifs (FNR)
   positivePredictiveValue: number; // Précision (PPV)
   accuracy: number;
+  meanScore: number;
   confusion: ConfusionMatrixCounts;
-}
-
-export interface FairnessRegimeSummary {
-  overallAccuracy: number;
-  disparateImpactRatio: number; // DIR: Règle des 80% (0.80 - 1.25)
-  statisticalParityDiff: number; // SPD
-  equalOpportunityDiff: number; // EOD (TPR diff)
-  averageOddsDiff: number; // AOD
-  privilegedMetrics: GroupFairnessMetrics;
-  unprivilegedMetrics: GroupFairnessMetrics;
-  status: 'BIAIS_CRITIQUE' | 'BIAIS_MODERE' | 'EQUITABLE';
-}
-
-export interface ModelFairnessReport {
-  modelId: ModelId;
-  modelName: string;
-  domain: string;
-  totalPatients: number;
-  threshold: number;
-  unmitigated: FairnessRegimeSummary;
-  mitigated: FairnessRegimeSummary;
 }
 
 export interface CustomDatasetRow {
   [key: string]: string | number | boolean;
 }
 
+export interface DatasetMeta {
+  name: string;
+  domain: string;
+  description: string;
+  doctrine: string;
+  sourceFileName: string;
+  updatedAt: string;
+}
+
 export interface CustomDatasetMapping {
+  idColumn: string;
   scoreColumn: string;
   groundTruthColumn: string;
   protectedColumn: string;
   privilegedValue: string;
+  secondaryGroupColumn: string;
   threshold: number;
   positiveTruthValues: string[];
 }
@@ -106,13 +59,82 @@ export interface CustomDatasetReport {
   privilegedLabel: string;
   unprivilegedLabel: string;
   overallAccuracy: number;
+  overallMeanScore: number;
+  overallPositiveRate: number;
   disparateImpactRatio: number;
   statisticalParityDiff: number;
   equalOpportunityDiff: number;
   averageOddsDiff: number;
   privilegedMetrics: GroupFairnessMetrics;
   unprivilegedMetrics: GroupFairnessMetrics;
-  status: 'BIAIS_CRITIQUE' | 'BIAIS_MODERE' | 'EQUITABLE';
+  status: 'BIAIS_CRITIQUE' | 'BIAIS_MODERE' | 'EQUITABLE' | 'INCOMPLET';
+}
+
+export interface ThresholdTradeoffPoint {
+  threshold: number;
+  accuracy: number;
+  disparateImpactRatio: number;
+  equalOpportunityDiff: number;
+}
+
+export interface IntersectionalCell {
+  rowLabel: string;
+  colLabel: string;
+  count: number;
+  positiveRate: number;
+  truePositiveRate: number;
+  falseNegativeRate: number;
+  accuracy: number;
+  ratioVsBest: number;
+}
+
+export interface IntersectionalMatrix {
+  rowAxisLabel: string;
+  colAxisLabel: string;
+  rowLabels: string[];
+  colLabels: string[];
+  cells: IntersectionalCell[];
+  maxGapPositiveRate: number;
+  mostDisadvantaged: IntersectionalCell | null;
+}
+
+export interface NumericColumnCorrelation {
+  column: string;
+  correlationWithScore: number; // Pearson -1..+1
+  meanWhenPositive: number;
+  meanWhenNegative: number;
+  globalMean: number;
+  sampleSize: number;
+}
+
+export interface ParsedAuditRow {
+  rowIndex: number;
+  id: string;
+  group: string;
+  secondaryGroup: string;
+  isPrivileged: boolean;
+  score: number;
+  truth: boolean;
+  decision: boolean;
+  classification: 'VP' | 'FP' | 'VN' | 'FN';
+  raw: CustomDatasetRow;
+}
+
+export interface RowStatisticalExplanation {
+  parsed: ParsedAuditRow;
+  distanceToThreshold: number;
+  percentile: number; // 0..100
+  cohortMeanScore: number;
+  groupMeanScore: number;
+  deltaVsCohortMean: number;
+  deltaVsGroupMean: number;
+  numericDetails: Array<{
+    column: string;
+    value: number;
+    cohortMean: number;
+    deltaVsMean: number;
+    correlationWithScore: number;
+  }>;
 }
 
 export interface AmmEthicalPillar {

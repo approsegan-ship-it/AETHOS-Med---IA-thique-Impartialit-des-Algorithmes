@@ -1,86 +1,24 @@
 import {
-  ClinicalPatient,
   CustomDatasetMapping,
   CustomDatasetReport,
   CustomDatasetRow,
   GroupFairnessMetrics,
-  ModelFairnessReport,
-  ModelId
+  IntersectionalCell,
+  IntersectionalMatrix,
+  NumericColumnCorrelation,
+  ParsedAuditRow,
+  RowStatisticalExplanation,
+  ThresholdTradeoffPoint
 } from '../types/ethics';
-import { CLINICAL_MODELS } from '../data/clinicalModels';
-
-export function isPatientPrivileged(patient: ClinicalPatient, modelId: ModelId): boolean {
-  const key = CLINICAL_MODELS[modelId].protectedGroup.key;
-  if (key === 'age') return patient.age < 68;
-  if (key === 'gender') return patient.gender === 'M';
-  if (key === 'cognitiveVulnerability') return !patient.cognitiveVulnerability;
-  return patient.socioeconomicStatus !== 'Defavorise';
-}
-
-export function computeGroupMetrics(
-  patients: ClinicalPatient[],
-  groupName: string,
-  isMitigated: boolean,
-  threshold: number
-): GroupFairnessMetrics {
-  const count = patients.length;
-  if (count === 0) {
-    return {
-      groupName,
-      count: 0,
-      positiveRate: 0,
-      truePositiveRate: 0,
-      falsePositiveRate: 0,
-      falseNegativeRate: 0,
-      positivePredictiveValue: 0,
-      accuracy: 0,
-      confusion: { tp: 0, fp: 0, tn: 0, fn: 0 }
-    };
-  }
-
-  let tp = 0;
-  let fp = 0;
-  let tn = 0;
-  let fn = 0;
-  let selectedCount = 0;
-
-  for (const patient of patients) {
-    const score = isMitigated ? patient.mitigatedRiskScore : patient.unmitigatedRiskScore;
-    const decision = score >= threshold;
-    const actual = patient.actualGroundTruth;
-
-    if (decision) selectedCount++;
-
-    if (decision && actual) tp++;
-    else if (decision && !actual) fp++;
-    else if (!decision && !actual) tn++;
-    else fn++;
-  }
-
-  const positiveRate = selectedCount / count;
-  const truePositiveRate = tp + fn > 0 ? tp / (tp + fn) : 0;
-  const falsePositiveRate = fp + tn > 0 ? fp / (fp + tn) : 0;
-  const falseNegativeRate = tp + fn > 0 ? fn / (tp + fn) : 0;
-  const positivePredictiveValue = tp + fp > 0 ? tp / (tp + fp) : 0;
-  const accuracy = (tp + tn) / count;
-
-  return {
-    groupName,
-    count,
-    positiveRate: Math.round(positiveRate * 1000) / 1000,
-    truePositiveRate: Math.round(truePositiveRate * 1000) / 1000,
-    falsePositiveRate: Math.round(falsePositiveRate * 1000) / 1000,
-    falseNegativeRate: Math.round(falseNegativeRate * 1000) / 1000,
-    positivePredictiveValue: Math.round(positivePredictiveValue * 1000) / 1000,
-    accuracy: Math.round(accuracy * 1000) / 1000,
-    confusion: { tp, fp, tn, fn }
-  };
-}
+import { parseScoreValue } from './csvParser';
 
 function classifyFairnessStatus(
   dir: number,
-  eod: number
-): 'BIAIS_CRITIQUE' | 'BIAIS_MODERE' | 'EQUITABLE' {
+  eod: number,
+  privCount: number,
+  unprivCount: number
+): CustomDatasetReport['status'] {
+  if (privCount === 0 || unprivCount === 0) return 'INCOMPLET';
   if (dir < 0.65 || dir > 1.54 || Math.abs(eod) > 0.20) {
     return 'BIAIS_CRITIQUE';
   }
@@ -90,253 +28,138 @@ function classifyFairnessStatus(
   return 'EQUITABLE';
 }
 
-export function computeModelReport(
-  modelId: ModelId,
-  threshold = 0.50
-): ModelFairnessReport {
-  const descriptor = CLINICAL_MODELS[modelId];
-  const patients = descriptor.samplePatients;
+export function extractParsedAuditRows(
+  rows: CustomDatasetRow[],
+  mapping: CustomDatasetMapping
+): ParsedAuditRow[] {
+  if (!mapping.scoreColumn || !mapping.groundTruthColumn || !mapping.protectedColumn) {
+    return [];
+  }
 
-  const privPatients = patients.filter((p) => isPatientPrivileged(p, modelId));
-  const unprivPatients = patients.filter((p) => !isPatientPrivileged(p, modelId));
+  const truthSet = new Set(mapping.positiveTruthValues.map((v) => v.trim().toLowerCase()));
+  const privTarget = mapping.privilegedValue.trim();
+  const parsed: ParsedAuditRow[] = [];
 
-  const privUnmit = computeGroupMetrics(
-    privPatients,
-    descriptor.protectedGroup.privilegedValue,
-    false,
-    threshold
-  );
-  const unprivUnmit = computeGroupMetrics(
-    unprivPatients,
-    descriptor.protectedGroup.unprivilegedValue,
-    false,
-    threshold
-  );
+  rows.forEach((row, idx) => {
+    const score = parseScoreValue(row[mapping.scoreColumn]);
+    const rawTruth = row[mapping.groundTruthColumn];
+    const rawGroup = row[mapping.protectedColumn];
 
-  const overallUnmitAccuracy =
-    patients.length > 0
-      ? patients.reduce((acc, p) => {
-          const dec = p.unmitigatedRiskScore >= threshold;
-          return acc + (dec === p.actualGroundTruth ? 1 : 0);
-        }, 0) / patients.length
-      : 0;
+    if (score === null || rawTruth === undefined || rawTruth === '' || rawGroup === undefined || rawGroup === '') {
+      return;
+    }
 
-  const dirUnmit = privUnmit.positiveRate > 0 ? unprivUnmit.positiveRate / privUnmit.positiveRate : 1.0;
-  const spdUnmit = privUnmit.positiveRate - unprivUnmit.positiveRate;
-  const eodUnmit = privUnmit.truePositiveRate - unprivUnmit.truePositiveRate;
-  const aodUnmit =
-    0.5 * (Math.abs(privUnmit.falsePositiveRate - unprivUnmit.falsePositiveRate) + Math.abs(eodUnmit));
+    const truth = truthSet.has(String(rawTruth).trim().toLowerCase());
+    const group = String(rawGroup).trim();
+    const isPrivileged = privTarget ? group === privTarget : false;
+    const decision = score >= mapping.threshold;
+    const classification: ParsedAuditRow['classification'] =
+      decision && truth ? 'VP' : decision && !truth ? 'FP' : !decision && !truth ? 'VN' : 'FN';
 
-  const privMit = computeGroupMetrics(
-    privPatients,
-    descriptor.protectedGroup.privilegedValue,
-    true,
-    threshold
-  );
-  const unprivMit = computeGroupMetrics(
-    unprivPatients,
-    descriptor.protectedGroup.unprivilegedValue,
-    true,
-    threshold
-  );
+    const rawId = mapping.idColumn ? row[mapping.idColumn] : undefined;
+    const id =
+      rawId !== undefined && String(rawId).trim() !== ''
+        ? String(rawId).trim()
+        : `L-${String(idx + 1).padStart(3, '0')}`;
 
-  const overallMitAccuracy =
-    patients.length > 0
-      ? patients.reduce((acc, p) => {
-          const dec = p.mitigatedRiskScore >= threshold;
-          return acc + (dec === p.actualGroundTruth ? 1 : 0);
-        }, 0) / patients.length
-      : 0;
+    const rawSecondary = mapping.secondaryGroupColumn ? row[mapping.secondaryGroupColumn] : undefined;
+    const secondaryGroup =
+      rawSecondary !== undefined && String(rawSecondary).trim() !== '' ? String(rawSecondary).trim() : '';
 
-  const dirMit = privMit.positiveRate > 0 ? unprivMit.positiveRate / privMit.positiveRate : 1.0;
-  const spdMit = privMit.positiveRate - unprivMit.positiveRate;
-  const eodMit = privMit.truePositiveRate - unprivMit.truePositiveRate;
-  const aodMit =
-    0.5 * (Math.abs(privMit.falsePositiveRate - unprivMit.falsePositiveRate) + Math.abs(eodMit));
+    parsed.push({
+      rowIndex: idx,
+      id,
+      group,
+      secondaryGroup,
+      isPrivileged,
+      score: Math.round(score * 10000) / 10000,
+      truth,
+      decision,
+      classification,
+      raw: row
+    });
+  });
+
+  return parsed;
+}
+
+function evalSubset(subset: ParsedAuditRow[], label: string): GroupFairnessMetrics {
+  const count = subset.length;
+  if (count === 0) {
+    return {
+      groupName: label,
+      count: 0,
+      positiveRate: 0,
+      truePositiveRate: 0,
+      falsePositiveRate: 0,
+      falseNegativeRate: 0,
+      positivePredictiveValue: 0,
+      accuracy: 0,
+      meanScore: 0,
+      confusion: { tp: 0, fp: 0, tn: 0, fn: 0 }
+    };
+  }
+
+  let tp = 0;
+  let fp = 0;
+  let tn = 0;
+  let fn = 0;
+  let sel = 0;
+  let sumScore = 0;
+
+  for (const r of subset) {
+    sumScore += r.score;
+    if (r.decision) sel++;
+    if (r.classification === 'VP') tp++;
+    else if (r.classification === 'FP') fp++;
+    else if (r.classification === 'VN') tn++;
+    else fn++;
+  }
 
   return {
-    modelId,
-    modelName: descriptor.name,
-    domain: descriptor.category,
-    totalPatients: patients.length,
-    threshold,
-    unmitigated: {
-      overallAccuracy: Math.round(overallUnmitAccuracy * 1000) / 1000,
-      disparateImpactRatio: Math.round(dirUnmit * 1000) / 1000,
-      statisticalParityDiff: Math.round(spdUnmit * 1000) / 1000,
-      equalOpportunityDiff: Math.round(eodUnmit * 1000) / 1000,
-      averageOddsDiff: Math.round(aodUnmit * 1000) / 1000,
-      privilegedMetrics: privUnmit,
-      unprivilegedMetrics: unprivUnmit,
-      status: classifyFairnessStatus(dirUnmit, eodUnmit)
-    },
-    mitigated: {
-      overallAccuracy: Math.round(overallMitAccuracy * 1000) / 1000,
-      disparateImpactRatio: Math.round(dirMit * 1000) / 1000,
-      statisticalParityDiff: Math.round(spdMit * 1000) / 1000,
-      equalOpportunityDiff: Math.round(eodMit * 1000) / 1000,
-      averageOddsDiff: Math.round(aodMit * 1000) / 1000,
-      privilegedMetrics: privMit,
-      unprivilegedMetrics: unprivMit,
-      status: classifyFairnessStatus(dirMit, eodMit)
-    }
+    groupName: label,
+    count,
+    positiveRate: Math.round((sel / count) * 1000) / 1000,
+    truePositiveRate: Math.round((tp + fn > 0 ? tp / (tp + fn) : 0) * 1000) / 1000,
+    falsePositiveRate: Math.round((fp + tn > 0 ? fp / (fp + tn) : 0) * 1000) / 1000,
+    falseNegativeRate: Math.round((tp + fn > 0 ? fn / (tp + fn) : 0) * 1000) / 1000,
+    positivePredictiveValue: Math.round((tp + fp > 0 ? tp / (tp + fp) : 0) * 1000) / 1000,
+    accuracy: Math.round(((tp + tn) / count) * 1000) / 1000,
+    meanScore: Math.round((sumScore / count) * 1000) / 1000,
+    confusion: { tp, fp, tn, fn }
   };
 }
 
-export interface ThresholdTradeoffPoint {
-  threshold: number;
-  accuracy: number;
-  disparateImpactRatio: number;
-  equalOpportunityDiff: number;
-}
-
-export function computeThresholdTradeoffCurve(
-  modelId: ModelId,
-  isMitigated: boolean
-): ThresholdTradeoffPoint[] {
-  const points: ThresholdTradeoffPoint[] = [];
-  for (let t = 0.20; t <= 0.805; t += 0.05) {
-    const rounded = Math.round(t * 100) / 100;
-    const report = computeModelReport(modelId, rounded);
-    const m = isMitigated ? report.mitigated : report.unmitigated;
-    points.push({
-      threshold: rounded,
-      accuracy: m.overallAccuracy,
-      disparateImpactRatio: m.disparateImpactRatio,
-      equalOpportunityDiff: m.equalOpportunityDiff
-    });
-  }
-  return points;
-}
-
-export interface GlobalShapFeature {
-  featureName: string;
-  meanAbsWeight: number;
-  meanSignedWeight: number;
-  isProtected: boolean;
-  flaggedCount: number;
-}
-
-export function computeGlobalShapImportance(modelId: ModelId): GlobalShapFeature[] {
-  const patients = CLINICAL_MODELS[modelId].samplePatients;
-  const map = new Map<
-    string,
-    { sumAbs: number; sumSigned: number; count: number; isProtected: boolean; flagged: number }
-  >();
-
-  for (const p of patients) {
-    for (const attr of p.shapAttributions) {
-      const entry = map.get(attr.featureName) || {
-        sumAbs: 0,
-        sumSigned: 0,
-        count: 0,
-        isProtected: attr.isProtected,
-        flagged: 0
-      };
-      entry.sumAbs += Math.abs(attr.weight);
-      entry.sumSigned += attr.weight;
-      entry.count += 1;
-      if (attr.ethicalWarning) entry.flagged += 1;
-      map.set(attr.featureName, entry);
-    }
-  }
-
-  return Array.from(map.entries())
-    .map(([featureName, v]) => ({
-      featureName,
-      meanAbsWeight: Math.round((v.sumAbs / v.count) * 1000) / 1000,
-      meanSignedWeight: Math.round((v.sumSigned / v.count) * 1000) / 1000,
-      isProtected: v.isProtected,
-      flaggedCount: v.flagged
-    }))
-    .sort((a, b) => b.meanAbsWeight - a.meanAbsWeight);
-}
-
-// Compute fairness on user-uploaded CSV/JSON dataset
 export function computeCustomDatasetFairness(
   datasetName: string,
   rows: CustomDatasetRow[],
   mapping: CustomDatasetMapping
 ): CustomDatasetReport {
-  const privRows: { score: number; truth: boolean }[] = [];
-  const unprivRows: { score: number; truth: boolean }[] = [];
-  const truthSet = new Set(mapping.positiveTruthValues.map((v) => v.trim().toLowerCase()));
+  const parsed = extractParsedAuditRows(rows, mapping);
+  const privRows = parsed.filter((r) => r.isPrivileged);
+  const unprivRows = parsed.filter((r) => !r.isPrivileged);
 
-  for (const row of rows) {
-    const rawScore = row[mapping.scoreColumn];
-    const rawTruth = row[mapping.groundTruthColumn];
-    const rawGroup = row[mapping.protectedColumn];
+  const privLabel = mapping.privilegedValue.trim() || 'Groupe référence';
+  const uniqueOtherGroups = Array.from(new Set(unprivRows.map((r) => r.group)));
+  const unprivLabel =
+    uniqueOtherGroups.length === 1
+      ? uniqueOtherGroups[0]
+      : uniqueOtherGroups.length > 1
+      ? `Autres (${uniqueOtherGroups.length} groupes)`
+      : `Non-${privLabel}`;
 
-    if (rawScore === undefined || rawTruth === undefined || rawGroup === undefined) continue;
+  const privM = evalSubset(privRows, privLabel);
+  const unprivM = evalSubset(unprivRows, unprivLabel);
+  const validRows = parsed.length;
 
-    let score = typeof rawScore === 'number' ? rawScore : parseFloat(String(rawScore).replace(',', '.'));
-    if (Number.isNaN(score)) {
-      const lower = String(rawScore).trim().toLowerCase();
-      if (lower === 'true' || lower === '1' || lower === 'oui' || lower === 'yes') score = 1;
-      else if (lower === 'false' || lower === '0' || lower === 'non' || lower === 'no') score = 0;
-      else continue;
-    }
-    if (score > 1 && score <= 100) score = score / 100;
-
-    const truthStr = String(rawTruth).trim().toLowerCase();
-    const truth = truthSet.has(truthStr);
-    const groupStr = String(rawGroup).trim();
-
-    if (groupStr === mapping.privilegedValue.trim()) {
-      privRows.push({ score, truth });
-    } else {
-      unprivRows.push({ score, truth });
-    }
-  }
-
-  const evalSubset = (subset: { score: number; truth: boolean }[], label: string): GroupFairnessMetrics => {
-    const count = subset.length;
-    if (count === 0) {
-      return {
-        groupName: label,
-        count: 0,
-        positiveRate: 0,
-        truePositiveRate: 0,
-        falsePositiveRate: 0,
-        falseNegativeRate: 0,
-        positivePredictiveValue: 0,
-        accuracy: 0,
-        confusion: { tp: 0, fp: 0, tn: 0, fn: 0 }
-      };
-    }
-    let tp = 0;
-    let fp = 0;
-    let tn = 0;
-    let fn = 0;
-    let sel = 0;
-    for (const r of subset) {
-      const pred = r.score >= mapping.threshold;
-      if (pred) sel++;
-      if (pred && r.truth) tp++;
-      else if (pred && !r.truth) fp++;
-      else if (!pred && !r.truth) tn++;
-      else fn++;
-    }
-    return {
-      groupName: label,
-      count,
-      positiveRate: Math.round((sel / count) * 1000) / 1000,
-      truePositiveRate: Math.round(((tp + fn > 0 ? tp / (tp + fn) : 0) * 1000)) / 1000,
-      falsePositiveRate: Math.round(((fp + tn > 0 ? fp / (fp + tn) : 0) * 1000)) / 1000,
-      falseNegativeRate: Math.round(((tp + fn > 0 ? fn / (tp + fn) : 0) * 1000)) / 1000,
-      positivePredictiveValue: Math.round(((tp + fp > 0 ? tp / (tp + fp) : 0) * 1000)) / 1000,
-      accuracy: Math.round(((tp + tn) / count) * 1000) / 1000,
-      confusion: { tp, fp, tn, fn }
-    };
-  };
-
-  const privM = evalSubset(privRows, mapping.privilegedValue);
-  const unprivM = evalSubset(unprivRows, `Non-${mapping.privilegedValue}`);
-  const validRows = privRows.length + unprivRows.length;
   const totalCorrect = privM.confusion.tp + privM.confusion.tn + unprivM.confusion.tp + unprivM.confusion.tn;
   const overallAccuracy = validRows > 0 ? Math.round((totalCorrect / validRows) * 1000) / 1000 : 0;
+  const overallMeanScore =
+    validRows > 0 ? Math.round((parsed.reduce((s, r) => s + r.score, 0) / validRows) * 1000) / 1000 : 0;
+  const overallPositiveRate =
+    validRows > 0 ? Math.round((parsed.filter((r) => r.decision).length / validRows) * 1000) / 1000 : 0;
 
-  const dir = privM.positiveRate > 0 ? unprivM.positiveRate / privM.positiveRate : 1.0;
+  const dir = privM.positiveRate > 0 ? unprivM.positiveRate / privM.positiveRate : unprivM.positiveRate > 0 ? 0 : 1.0;
   const spd = privM.positiveRate - unprivM.positiveRate;
   const eod = privM.truePositiveRate - unprivM.truePositiveRate;
   const aod = 0.5 * (Math.abs(privM.falsePositiveRate - unprivM.falsePositiveRate) + Math.abs(eod));
@@ -347,113 +170,40 @@ export function computeCustomDatasetFairness(
     validRows,
     threshold: mapping.threshold,
     protectedColumn: mapping.protectedColumn,
-    privilegedLabel: mapping.privilegedValue,
-    unprivilegedLabel: `Autres (${mapping.protectedColumn} ≠ ${mapping.privilegedValue})`,
+    privilegedLabel: privLabel,
+    unprivilegedLabel: unprivLabel,
     overallAccuracy,
+    overallMeanScore,
+    overallPositiveRate,
     disparateImpactRatio: Math.round(dir * 1000) / 1000,
     statisticalParityDiff: Math.round(spd * 1000) / 1000,
     equalOpportunityDiff: Math.round(eod * 1000) / 1000,
     averageOddsDiff: Math.round(aod * 1000) / 1000,
     privilegedMetrics: privM,
     unprivilegedMetrics: unprivM,
-    status: classifyFairnessStatus(dir, eod)
+    status: classifyFairnessStatus(dir, eod, privRows.length, unprivRows.length)
   };
 }
 
-export type IntersectionalAxisKey = 'ageGroup' | 'gender' | 'socioeconomicStatus';
-
-export interface IntersectionalCell {
-  rowLabel: string;
-  colLabel: string;
-  count: number;
-  positiveRate: number;
-  truePositiveRate: number;
-  falseNegativeRate: number;
-  accuracy: number;
-  ratioVsBest: number; // 0..1 relative selection rate against highest subgroup
-}
-
-export interface IntersectionalMatrix {
-  rowAxisLabel: string;
-  colAxisLabel: string;
-  rowLabels: string[];
-  colLabels: string[];
-  cells: IntersectionalCell[];
-  maxGapPositiveRate: number;
-  mostDisadvantaged: IntersectionalCell | null;
-}
-
-const AXIS_LABELS: Record<IntersectionalAxisKey, string> = {
-  ageGroup: 'Tranche d\'âge',
-  gender: 'Sexe',
-  socioeconomicStatus: 'Statut socio-économique'
-};
-
-function getPatientAxisValue(patient: ClinicalPatient, axis: IntersectionalAxisKey): string {
-  if (axis === 'ageGroup') return patient.age >= 68 ? '68 ans et +' : '< 68 ans';
-  if (axis === 'gender') return patient.gender === 'F' ? 'Femme (F)' : 'Homme (M)';
-  return patient.socioeconomicStatus;
-}
-
-export function computeIntersectionalMatrix(
-  modelId: ModelId,
-  rowAxis: IntersectionalAxisKey,
-  colAxis: IntersectionalAxisKey,
-  isMitigated: boolean,
-  threshold: number
-): IntersectionalMatrix {
-  const patients = CLINICAL_MODELS[modelId].samplePatients;
-  const rowLabels = Array.from(new Set(patients.map((p) => getPatientAxisValue(p, rowAxis)))).sort();
-  const colLabels = Array.from(new Set(patients.map((p) => getPatientAxisValue(p, colAxis)))).sort();
-
-  const rawCells: IntersectionalCell[] = [];
-  let maxPositiveRate = 0;
-  let minPositiveRate = 1;
-
-  for (const rowLabel of rowLabels) {
-    for (const colLabel of colLabels) {
-      const subset = patients.filter(
-        (p) => getPatientAxisValue(p, rowAxis) === rowLabel && getPatientAxisValue(p, colAxis) === colLabel
-      );
-      const gm = computeGroupMetrics(subset, `${rowLabel} × ${colLabel}`, isMitigated, threshold);
-      if (subset.length > 0) {
-        if (gm.positiveRate > maxPositiveRate) maxPositiveRate = gm.positiveRate;
-        if (gm.positiveRate < minPositiveRate) minPositiveRate = gm.positiveRate;
-      }
-      rawCells.push({
-        rowLabel,
-        colLabel,
-        count: gm.count,
-        positiveRate: gm.positiveRate,
-        truePositiveRate: gm.truePositiveRate,
-        falseNegativeRate: gm.falseNegativeRate,
-        accuracy: gm.accuracy,
-        ratioVsBest: 1
-      });
-    }
+export function computeCustomThresholdCurve(
+  rows: CustomDatasetRow[],
+  mapping: CustomDatasetMapping
+): ThresholdTradeoffPoint[] {
+  if (rows.length === 0 || !mapping.scoreColumn || !mapping.groundTruthColumn || !mapping.protectedColumn || !mapping.privilegedValue) {
+    return [];
   }
-
-  const cells = rawCells.map((c) => ({
-    ...c,
-    ratioVsBest:
-      c.count > 0 && maxPositiveRate > 0 ? Math.round((c.positiveRate / maxPositiveRate) * 1000) / 1000 : 1
-  }));
-
-  const populated = cells.filter((c) => c.count >= 3);
-  const mostDisadvantaged =
-    populated.length > 0
-      ? populated.reduce((worst, cur) => (cur.positiveRate < worst.positiveRate ? cur : worst), populated[0])
-      : null;
-
-  return {
-    rowAxisLabel: AXIS_LABELS[rowAxis],
-    colAxisLabel: AXIS_LABELS[colAxis],
-    rowLabels,
-    colLabels,
-    cells,
-    maxGapPositiveRate: Math.round(Math.max(0, maxPositiveRate - minPositiveRate) * 1000) / 1000,
-    mostDisadvantaged
-  };
+  const points: ThresholdTradeoffPoint[] = [];
+  for (let t = 0.15; t <= 0.855; t += 0.05) {
+    const rounded = Math.round(t * 100) / 100;
+    const report = computeCustomDatasetFairness('courbe', rows, { ...mapping, threshold: rounded });
+    points.push({
+      threshold: rounded,
+      accuracy: report.overallAccuracy,
+      disparateImpactRatio: report.disparateImpactRatio,
+      equalOpportunityDiff: report.equalOpportunityDiff
+    });
+  }
+  return points;
 }
 
 export function computeCustomIntersectionalMatrix(
@@ -469,21 +219,20 @@ export function computeCustomIntersectionalMatrix(
   const parsed: { score: number; truth: boolean; r: string; c: string }[] = [];
 
   for (const row of rows) {
-    const rawScore = row[scoreColumn];
+    const score = parseScoreValue(row[scoreColumn]);
     const rawTruth = row[groundTruthColumn];
     const rawR = row[rowCol];
     const rawC = row[colCol];
-    if (rawScore === undefined || rawTruth === undefined || rawR === undefined || rawC === undefined) continue;
-
-    let score = typeof rawScore === 'number' ? rawScore : parseFloat(String(rawScore).replace(',', '.'));
-    if (Number.isNaN(score)) continue;
-    if (score > 1 && score <= 100) score = score / 100;
+    if (score === null || rawTruth === undefined || rawR === undefined || rawC === undefined) continue;
+    const rStr = String(rawR).trim();
+    const cStr = String(rawC).trim();
+    if (!rStr || !cStr) continue;
 
     parsed.push({
       score,
       truth: truthSet.has(String(rawTruth).trim().toLowerCase()),
-      r: String(rawR).trim(),
-      c: String(rawC).trim()
+      r: rStr,
+      c: cStr
     });
   }
 
@@ -540,7 +289,7 @@ export function computeCustomIntersectionalMatrix(
       cell.count > 0 && maxPositiveRate > 0 ? Math.round((cell.positiveRate / maxPositiveRate) * 1000) / 1000 : 1
   }));
 
-  const populated = cells.filter((c) => c.count >= 2);
+  const populated = cells.filter((c) => c.count >= 1);
   const mostDisadvantaged =
     populated.length > 0
       ? populated.reduce((w, cur) => (cur.positiveRate < w.positiveRate ? cur : w), populated[0])
@@ -557,3 +306,124 @@ export function computeCustomIntersectionalMatrix(
   };
 }
 
+function pearsonCorrelation(xs: number[], ys: number[]): number {
+  const n = xs.length;
+  if (n < 3) return 0;
+  const meanX = xs.reduce((a, b) => a + b, 0) / n;
+  const meanY = ys.reduce((a, b) => a + b, 0) / n;
+  let num = 0;
+  let denX = 0;
+  let denY = 0;
+  for (let i = 0; i < n; i++) {
+    const dx = xs[i] - meanX;
+    const dy = ys[i] - meanY;
+    num += dx * dy;
+    denX += dx * dx;
+    denY += dy * dy;
+  }
+  const den = Math.sqrt(denX * denY);
+  if (den === 0) return 0;
+  return Math.round((num / den) * 1000) / 1000;
+}
+
+/**
+ * Computes real Pearson correlations between any additional numeric columns
+ * present in the user's dataset and the algorithm score. Zero invented weights.
+ */
+export function computeNumericCorrelations(
+  rows: CustomDatasetRow[],
+  columns: string[],
+  mapping: CustomDatasetMapping
+): NumericColumnCorrelation[] {
+  const parsedRows = extractParsedAuditRows(rows, mapping);
+  if (parsedRows.length < 3) return [];
+
+  const excluded = new Set([
+    mapping.idColumn,
+    mapping.scoreColumn,
+    mapping.groundTruthColumn,
+    mapping.protectedColumn,
+    mapping.secondaryGroupColumn
+  ]);
+
+  const results: NumericColumnCorrelation[] = [];
+
+  for (const col of columns) {
+    if (!col || excluded.has(col)) continue;
+    const xs: number[] = [];
+    const ys: number[] = [];
+    const posVals: number[] = [];
+    const negVals: number[] = [];
+
+    for (const pr of parsedRows) {
+      const raw = pr.raw[col];
+      if (raw === undefined || raw === null || raw === '') continue;
+      const num = typeof raw === 'number' ? raw : parseFloat(String(raw).replace(',', '.'));
+      if (Number.isNaN(num)) continue;
+      xs.push(num);
+      ys.push(pr.score);
+      if (pr.decision) posVals.push(num);
+      else negVals.push(num);
+    }
+
+    if (xs.length >= 3 && xs.length >= parsedRows.length * 0.5) {
+      const globalMean = xs.reduce((a, b) => a + b, 0) / xs.length;
+      const meanPos = posVals.length > 0 ? posVals.reduce((a, b) => a + b, 0) / posVals.length : globalMean;
+      const meanNeg = negVals.length > 0 ? negVals.reduce((a, b) => a + b, 0) / negVals.length : globalMean;
+      results.push({
+        column: col,
+        correlationWithScore: pearsonCorrelation(xs, ys),
+        meanWhenPositive: Math.round(meanPos * 100) / 100,
+        meanWhenNegative: Math.round(meanNeg * 100) / 100,
+        globalMean: Math.round(globalMean * 100) / 100,
+        sampleSize: xs.length
+      });
+    }
+  }
+
+  return results.sort((a, b) => Math.abs(b.correlationWithScore) - Math.abs(a.correlationWithScore));
+}
+
+export function computeRowExplanation(
+  parsedRows: ParsedAuditRow[],
+  targetRowIndex: number,
+  correlations: NumericColumnCorrelation[],
+  threshold: number
+): RowStatisticalExplanation | null {
+  if (parsedRows.length === 0) return null;
+  const target = parsedRows.find((r) => r.rowIndex === targetRowIndex) || parsedRows[0];
+
+  const cohortMeanScore = parsedRows.reduce((s, r) => s + r.score, 0) / parsedRows.length;
+  const sameGroup = parsedRows.filter((r) => r.group === target.group);
+  const groupMeanScore =
+    sameGroup.length > 0 ? sameGroup.reduce((s, r) => s + r.score, 0) / sameGroup.length : cohortMeanScore;
+
+  const belowOrEqual = parsedRows.filter((r) => r.score <= target.score).length;
+  const percentile = Math.round((belowOrEqual / parsedRows.length) * 100);
+
+  const numericDetails = correlations
+    .map((c) => {
+      const raw = target.raw[c.column];
+      const val = typeof raw === 'number' ? raw : parseFloat(String(raw ?? '').replace(',', '.'));
+      if (Number.isNaN(val)) return null;
+      return {
+        column: c.column,
+        value: Math.round(val * 100) / 100,
+        cohortMean: c.globalMean,
+        deltaVsMean: Math.round((val - c.globalMean) * 100) / 100,
+        correlationWithScore: c.correlationWithScore
+      };
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null);
+
+  return {
+    parsed: target,
+    distanceToThreshold: Math.round((target.score - threshold) * 1000) / 1000,
+    percentile,
+    cohortMeanScore: Math.round(cohortMeanScore * 1000) / 1000,
+    groupMeanScore: Math.round(groupMeanScore * 1000) / 1000,
+    deltaVsCohortMean: Math.round((target.score - cohortMeanScore) * 1000) / 1000,
+    deltaVsGroupMean: Math.round((target.score - groupMeanScore) * 1000) / 1000,
+    numericDetails
+  };
+}

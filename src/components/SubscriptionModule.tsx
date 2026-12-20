@@ -21,6 +21,11 @@ import {
 } from '../config/commercialConfig';
 import { LegalTab } from './LegalModal';
 import {
+  downloadCommercialBrochurePdf,
+  downloadLicenseTemplatePdf,
+  downloadUserGuidePdf
+} from '../utils/pdfGenerator';
+import {
   CheckCircle2,
   CreditCard,
   ShieldCheck,
@@ -36,7 +41,8 @@ import {
   ChevronUp,
   ExternalLink,
   Scale,
-  ArrowRight
+  ArrowRight,
+  FileDown
 } from 'lucide-react';
 
 interface UpgradeRequestDoc {
@@ -458,11 +464,11 @@ export const SubscriptionModule: React.FC<SubscriptionModuleProps> = ({ onOpenLe
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-4 border-t border-slate-100 text-xs">
           <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
             <span className="text-[11px] text-slate-500 block">Actif Technique</span>
-            <strong className="font-mono tabular-nums text-slate-900">5 Modèles · 1 200 Cas</strong>
+            <strong className="text-slate-900">CSV + Manuel · Zéro donnée fictive</strong>
           </div>
           <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
             <span className="text-[11px] text-slate-500 block">Confidentialité RGPD</span>
-            <strong className="text-slate-900">CSV 100 % local navigateur</strong>
+            <strong className="text-slate-900">100 % local navigateur</strong>
           </div>
           <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
             <span className="text-[11px] text-slate-500 block">Encaissement (0 € frais fixes)</span>
@@ -1120,6 +1126,38 @@ export const SubscriptionModule: React.FC<SubscriptionModuleProps> = ({ onOpenLe
                     </button>
                   </>
                 )}
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 space-y-2">
+                <div className="text-[11px] font-semibold text-slate-600">
+                  Documents PDF prêts à télécharger
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => downloadUserGuidePdf()}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-semibold text-slate-800"
+                  >
+                    <FileDown className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+                    <span>Guide Utilisateur</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => downloadCommercialBrochurePdf()}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-semibold text-slate-800"
+                  >
+                    <FileDown className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                    <span>Brochure Produit</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => downloadLicenseTemplatePdf()}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-semibold text-slate-800"
+                  >
+                    <FileDown className="w-3.5 h-3.5 text-slate-700 shrink-0" />
+                    <span>Contrat Licence</span>
+                  </button>
+                </div>
               </div>
             </div>
           )}

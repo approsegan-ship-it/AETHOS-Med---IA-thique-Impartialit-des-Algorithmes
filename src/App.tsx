@@ -1,13 +1,13 @@
 import React, { useState, Suspense, lazy } from 'react';
 import { Navbar, TabKey } from './components/Navbar';
+import { WorkflowStepper } from './components/WorkflowStepper';
 import { ShowcaseHomeModule } from './components/ShowcaseHomeModule';
+import { useDataset } from './contexts/DatasetContext';
 import type { LegalTab } from './components/LegalModal';
-import { ModelId, ClinicalPatient } from './types/ethics';
-import { CLINICAL_MODELS } from './data/clinicalModels';
-import { Scale, HeartHandshake, BookOpen, ExternalLink, AlertTriangle } from 'lucide-react';
+import { Scale, HeartHandshake, BookOpen, ExternalLink } from 'lucide-react';
 
-const DashboardModule = lazy(() =>
-  import('./components/DashboardModule').then((m) => ({ default: m.DashboardModule }))
+const DataInputModule = lazy(() =>
+  import('./components/DataInputModule').then((m) => ({ default: m.DataInputModule }))
 );
 const FairnessAuditModule = lazy(() =>
   import('./components/FairnessAuditModule').then((m) => ({ default: m.FairnessAuditModule }))
@@ -50,35 +50,20 @@ function ModuleFallback() {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('home');
-  const [selectedModelId, setSelectedModelId] = useState<ModelId>('icu-triage');
-  const [threshold, setThreshold] = useState<number>(0.50);
-  const [isMitigated, setIsMitigated] = useState<boolean>(false);
-  const [selectedPatient, setSelectedPatient] = useState<ClinicalPatient | null>(
-    CLINICAL_MODELS['icu-triage'].samplePatients[0]
-  );
   const [isReportOpen, setIsReportOpen] = useState<boolean>(false);
   const [legalModalState, setLegalModalState] = useState<{ open: boolean; tab: LegalTab }>({
     open: false,
     tab: 'mentions'
   });
+  const { setSelectedRowIndex } = useDataset();
 
   const openLegal = (tab: LegalTab) => {
     setLegalModalState({ open: true, tab });
   };
 
-  const handleInspectPatient = (patient: ClinicalPatient) => {
-    setSelectedPatient(patient);
-    setActiveTab('explainability');
-  };
-
-  const handleSelectModel = (id: ModelId) => {
-    setSelectedModelId(id);
-    setSelectedPatient(CLINICAL_MODELS[id].samplePatients[0]);
-  };
-
-  const handleSelectModelAndAudit = (id: ModelId, tab: TabKey) => {
-    handleSelectModel(id);
-    setActiveTab(tab);
+  const handleInspectRow = (rowIndex: number) => {
+    setSelectedRowIndex(rowIndex);
+    setActiveTab('explain');
   };
 
   return (
@@ -89,55 +74,26 @@ export default function App() {
         onOpenReport={() => setIsReportOpen(true)}
       />
 
-      {/* Permanent Non-Clinical Experimental Disclaimer Banner */}
-      <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-[11px] text-amber-950 no-print">
-        <div className="max-w-7xl mx-auto flex items-center gap-2">
-          <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-          <p>
-            <strong>Outil expérimental de gouvernance et d'audit éthique :</strong> Les scores, cohortes de démonstration et analyses IA fournis par AETHOS-Med ne constituent en aucun cas une validation médicale, un dispositif médical certifié ni un avis clinique.
-          </p>
-        </div>
-      </div>
-
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        {activeTab === 'home' && (
-          <ShowcaseHomeModule
-            selectedModelId={selectedModelId}
-            threshold={threshold}
-            onSelectModelAndNavigate={handleSelectModelAndAudit}
-            onNavigate={setActiveTab}
-            onOpenReport={() => setIsReportOpen(true)}
-          />
-        )}
+        <WorkflowStepper activeTab={activeTab} onSelectTab={setActiveTab} />
+
+        {activeTab === 'home' && <ShowcaseHomeModule onNavigate={setActiveTab} />}
 
         <Suspense fallback={<ModuleFallback />}>
-          {activeTab === 'dashboard' && (
-            <DashboardModule
-              selectedModelId={selectedModelId}
-              threshold={threshold}
-              onSelectModelAndAudit={handleSelectModelAndAudit}
-              onNavigate={setActiveTab}
-            />
-          )}
+          {activeTab === 'data' && <DataInputModule onGoAnalyze={() => setActiveTab('analyze')} />}
 
-          {activeTab === 'fairness' && (
+          {activeTab === 'analyze' && (
             <FairnessAuditModule
-              selectedModelId={selectedModelId}
-              threshold={threshold}
-              isMitigated={isMitigated}
-              onSelectModelId={handleSelectModel}
-              onChangeThreshold={setThreshold}
-              onChangeMitigated={setIsMitigated}
-              onInspectPatient={handleInspectPatient}
+              onGoData={() => setActiveTab('data')}
+              onInspectRow={handleInspectRow}
               onNavigateSubscription={() => setActiveTab('subscription')}
             />
           )}
 
-          {activeTab === 'explainability' && (
+          {activeTab === 'explain' && (
             <ExplainabilityXAIModule
-              selectedModelId={selectedModelId}
-              selectedPatient={selectedPatient}
-              onSelectPatient={setSelectedPatient}
+              onGoData={() => setActiveTab('data')}
+              onGoGemini={() => setActiveTab('gemini-audit')}
             />
           )}
 
@@ -148,10 +104,7 @@ export default function App() {
           {activeTab === 'science' && <ScienceLiteratureModule />}
 
           {activeTab === 'gemini-audit' && (
-            <GeminiEthicalAuditor
-              currentModelId={selectedModelId}
-              onNavigateSubscription={() => setActiveTab('subscription')}
-            />
+            <GeminiEthicalAuditor onNavigateSubscription={() => setActiveTab('subscription')} />
           )}
 
           {activeTab === 'subscription' && <SubscriptionModule onOpenLegal={openLegal} />}
@@ -165,9 +118,7 @@ export default function App() {
           <AuditReportModal
             isOpen={isReportOpen}
             onClose={() => setIsReportOpen(false)}
-            selectedModelId={selectedModelId}
-            threshold={threshold}
-            isMitigated={isMitigated}
+            onGoData={() => setActiveTab('data')}
           />
         )}
 
@@ -181,7 +132,7 @@ export default function App() {
       </Suspense>
 
       <footer className="bg-white border-t border-slate-200 mt-12 py-8 text-xs text-slate-500 no-print">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-4">
           <div className="flex flex-col md:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <div className="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center font-bold">
@@ -189,10 +140,10 @@ export default function App() {
               </div>
               <div>
                 <span className="font-bold text-slate-900 block">
-                  AETHOS-Med — Observatoire d'IA Éthique & Impartialité Clinique
+                  AETHOS-Med — Audit d'Éthique &amp; Impartialité Algorithmique
                 </span>
                 <span className="text-[11px] text-slate-500">
-                  Transparence déontologique, explicabilité SHAP et équité des algorithmes
+                  100 % données utilisateur locales · Zéro score inventé
                 </span>
               </div>
             </div>
@@ -205,13 +156,13 @@ export default function App() {
               <span className="text-slate-300">|</span>
               <span className="flex items-center gap-1 text-slate-700">
                 <HeartHandshake className="w-3.5 h-3.5 text-teal-700" />
-                Déclaration de Genève, d'Helsinki & Venise
+                Déclarations de Genève &amp; d'Helsinki
               </span>
               <span className="text-slate-300">|</span>
               <a
                 href="https://www.wma.net"
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="hover:text-blue-700 flex items-center gap-1 underline"
               >
                 WMA / AMM
@@ -220,29 +171,17 @@ export default function App() {
             </div>
           </div>
 
-          <div className="mt-4 pt-4 border-t border-slate-100 flex flex-col md:flex-row items-center justify-between text-[11px] text-slate-500 gap-3">
+          <div className="pt-4 border-t border-slate-100 flex flex-col md:flex-row items-center justify-between text-[11px] text-slate-500 gap-3">
             <div className="flex flex-wrap items-center justify-center md:justify-start gap-3">
-              <button
-                type="button"
-                onClick={() => openLegal('mentions')}
-                className="hover:text-slate-900 underline"
-              >
+              <button type="button" onClick={() => openLegal('mentions')} className="hover:text-slate-900 underline">
                 Mentions Légales
               </button>
               <span aria-hidden="true">·</span>
-              <button
-                type="button"
-                onClick={() => openLegal('cgv')}
-                className="hover:text-slate-900 underline"
-              >
+              <button type="button" onClick={() => openLegal('cgv')} className="hover:text-slate-900 underline">
                 CGV / CGU B2B
               </button>
               <span aria-hidden="true">·</span>
-              <button
-                type="button"
-                onClick={() => openLegal('rgpd')}
-                className="hover:text-slate-900 underline"
-              >
+              <button type="button" onClick={() => openLegal('rgpd')} className="hover:text-slate-900 underline">
                 Confidentialité &amp; RGPD
               </button>
               <span aria-hidden="true">·</span>
@@ -251,11 +190,11 @@ export default function App() {
                 onClick={() => setActiveTab('subscription')}
                 className="font-semibold text-blue-700 hover:underline"
               >
-                Tarifs, Licences &amp; Acquisition
+                Boutique &amp; Licences
               </button>
             </div>
-            <p className="text-[10px] text-slate-400 text-center md:text-right">
-              Usage exclusif de gouvernance, d'enseignement et de recherche — Ne remplace pas la validation clinique réglementaire.
+            <p className="text-[11px] text-slate-400 text-center md:text-right">
+              Outil expérimental de gouvernance et de recherche — Ne constitue pas une validation médicale ni un dispositif médical certifié.
             </p>
           </div>
         </div>

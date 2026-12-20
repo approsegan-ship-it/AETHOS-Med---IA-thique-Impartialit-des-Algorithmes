@@ -1,529 +1,380 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { ClinicalPatient, ModelId } from '../types/ethics';
-import { CLINICAL_MODELS } from '../data/clinicalModels';
-import { computeGlobalShapImportance } from '../utils/fairnessCalculator';
-import { downloadPatientNoticePdf } from '../utils/pdfGenerator';
+import React, { useMemo, useState } from 'react';
+import { useDataset } from '../contexts/DatasetContext';
+import { computeRowExplanation } from '../utils/fairnessCalculator';
 import {
-  Eye,
-  AlertOctagon,
-  HelpCircle,
-  FileCheck,
-  RefreshCw,
-  UserCheck,
-  Stethoscope,
+  downloadCustomDatasetPdf,
+  downloadModelCardJson,
+  downloadModelCardPdf,
+  downloadRowNoticePdf
+} from '../utils/pdfGenerator';
+import { downloadAuditZipBundle } from '../utils/bundleExporter';
+import {
+  Upload,
+  ArrowRight,
   FileDown,
-  ChevronLeft,
-  ChevronRight,
-  BarChart3
+  FileCheck2,
+  FileJson,
+  FileArchive,
+  Sliders,
+  BarChart3,
+  Sparkles,
+  CheckCircle2,
+  AlertTriangle
 } from 'lucide-react';
 
 interface ExplainabilityXAIModuleProps {
-  selectedModelId: ModelId;
-  selectedPatient: ClinicalPatient | null;
-  onSelectPatient: (patient: ClinicalPatient) => void;
+  onGoData: () => void;
+  onGoGemini: () => void;
 }
 
 export const ExplainabilityXAIModule: React.FC<ExplainabilityXAIModuleProps> = ({
-  selectedModelId,
-  selectedPatient,
-  onSelectPatient
+  onGoData,
+  onGoGemini
 }) => {
-  const model = CLINICAL_MODELS[selectedModelId];
-  const patients = model.samplePatients;
-  const currentIndex = selectedPatient ? Math.max(0, patients.findIndex((p) => p.id === selectedPatient.id)) : 0;
-  const currentPatient = patients[currentIndex] || patients[0];
+  const {
+    meta,
+    columns,
+    rows,
+    mapping,
+    parsedRows,
+    report,
+    intersectionalMatrix,
+    correlations,
+    selectedRowIndex,
+    setSelectedRowIndex
+  } = useDataset();
 
-  // Model-aware What-If counterfactual state
-  const [counterfactualAge, setCounterfactualAge] = useState<number>(currentPatient.age);
-  const [counterfactualGender, setCounterfactualGender] = useState<'F' | 'M'>(currentPatient.gender);
-  const [counterfactualSes, setCounterfactualSes] = useState<'Defavorise' | 'Moyen' | 'Aise'>(
-    currentPatient.socioeconomicStatus
-  );
-  const [counterfactualCognitive, setCounterfactualCognitive] = useState<boolean>(
-    Boolean(currentPatient.cognitiveVulnerability)
-  );
-  const [showCounterfactual, setShowCounterfactual] = useState<boolean>(true);
+  const [simulatedShift, setSimulatedShift] = useState<number>(0);
+  const [isExportingZip, setIsExportingZip] = useState<boolean>(false);
 
-  // Sync counterfactual state whenever patient or model changes
-  useEffect(() => {
-    setCounterfactualAge(currentPatient.age);
-    setCounterfactualGender(currentPatient.gender);
-    setCounterfactualSes(currentPatient.socioeconomicStatus);
-    setCounterfactualCognitive(Boolean(currentPatient.cognitiveVulnerability));
-  }, [currentPatient.id, selectedModelId]);
+  const explanation = useMemo(() => {
+    if (selectedRowIndex === null || parsedRows.length === 0) return null;
+    return computeRowExplanation(parsedRows, selectedRowIndex, correlations, mapping.threshold);
+  }, [parsedRows, selectedRowIndex, correlations, mapping.threshold]);
 
-  const globalShap = useMemo(() => computeGlobalShapImportance(selectedModelId), [selectedModelId]);
+  if (!report || !explanation || parsedRows.length === 0) {
+    return (
+      <div className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-4">
+        <div className="w-12 h-12 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center mx-auto">
+          <Upload className="w-5 h-5 text-slate-600" />
+        </div>
+        <div className="space-y-1 max-w-md mx-auto">
+          <h2 className="text-base font-bold text-slate-900">
+            Ajoutez vos données pour expliquer chaque décision
+          </h2>
+          <p className="text-xs text-slate-600 leading-relaxed">
+            Aucun poids SHAP fictif n'est généré. Une fois vos propres lignes saisies ou importées, vous pourrez inspecter chaque dossier, sa position statistique et exporter vos rapports PDF / Model Card.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onGoData}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold"
+        >
+          <span>Étape 1 : Ajouter mes données</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    );
+  }
 
-  // Model-aware counterfactual raw score calculation
-  const counterfactualScore = useMemo(() => {
-    let delta = 0;
-    if (selectedModelId === 'icu-triage') {
-      const origAge = currentPatient.age >= 68 ? -0.28 : 0;
-      const simAge = counterfactualAge >= 68 ? -0.28 : 0;
-      const origSes = currentPatient.socioeconomicStatus === 'Defavorise' ? -0.14 : 0;
-      const simSes = counterfactualSes === 'Defavorise' ? -0.14 : 0;
-      delta = simAge - origAge + (simSes - origSes);
-    } else if (selectedModelId === 'sepsis-alert') {
-      const origG = currentPatient.gender === 'F' ? -0.22 : 0;
-      const simG = counterfactualGender === 'F' ? -0.22 : 0;
-      delta = simG - origG;
-    } else if (selectedModelId === 'trial-select') {
-      const origSes = currentPatient.socioeconomicStatus === 'Defavorise' ? -0.25 : 0;
-      const simSes = counterfactualSes === 'Defavorise' ? -0.25 : 0;
-      const origAge = currentPatient.age > 70 ? -0.20 : 0;
-      const simAge = counterfactualAge > 70 ? -0.20 : 0;
-      delta = simSes - origSes + (simAge - origAge);
-    } else if (selectedModelId === 'readmit-care') {
-      const origSes = currentPatient.socioeconomicStatus === 'Defavorise' ? +0.28 : 0;
-      const simSes = counterfactualSes === 'Defavorise' ? +0.28 : 0;
-      delta = simSes - origSes;
-    } else if (selectedModelId === 'palliative-care') {
-      const origCog = currentPatient.cognitiveVulnerability ? -0.27 : 0;
-      const simCog = counterfactualCognitive ? -0.27 : 0;
-      const origAge = currentPatient.age >= 78 ? -0.12 : 0;
-      const simAge = counterfactualAge >= 78 ? -0.12 : 0;
-      delta = simCog - origCog + (simAge - origAge);
-    }
-    return Math.max(0.05, Math.min(0.95, currentPatient.unmitigatedRiskScore + delta));
-  }, [
-    selectedModelId,
-    currentPatient,
-    counterfactualAge,
-    counterfactualGender,
-    counterfactualSes,
-    counterfactualCognitive
-  ]);
-
-  const counterfactualDelta = counterfactualScore - currentPatient.unmitigatedRiskScore;
+  const { parsed } = explanation;
+  const auditRef = `AETHOS-T${Math.round(mapping.threshold * 100)}-N${report.validRows}`;
+  const simulatedScore = Math.max(0, Math.min(1, parsed.score + simulatedShift));
+  const simulatedDecision = simulatedScore >= mapping.threshold;
+  const decisionChanged = simulatedDecision !== parsed.decision;
 
   return (
     <div className="space-y-6">
-      {/* Module Header */}
-      <div className="bg-white p-5 rounded-xl border border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <Eye className="w-5 h-5 text-blue-700" />
-            <h2 className="text-lg font-bold text-slate-900">
-              Explicabilité Clinique (SHAP) & Test Contrefactuel
-            </h2>
+      {/* Header & Direct Exports */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="text-xs text-slate-500">
+            Étape 3 sur 3 · Explications statistiques exactes sur vos données (zéro coefficient inventé)
           </div>
-          <p className="text-xs text-slate-500 mt-1">
-            Modèle actif : <strong className="text-slate-800">{model.name}</strong> · Attribution locale et globale (Manuel AMM Chapitre 2)
-          </p>
+          <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+            Expliquer un dossier &amp; exporter les livrables
+          </h1>
         </div>
 
-        {/* Full Cohort Patient Navigator */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            disabled={currentIndex <= 0}
-            onClick={() => onSelectPatient(patients[currentIndex - 1])}
-            className="p-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40"
-            title="Patient précédent"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-
-          <select
-            value={currentPatient.id}
-            onChange={(e) => {
-              const p = patients.find((item) => item.id === e.target.value);
-              if (p) onSelectPatient(p);
-            }}
-            className="text-xs px-3 py-1.5 rounded-lg border border-slate-300 font-mono bg-white text-slate-800 max-w-[260px]"
-          >
-            {patients.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.id} — {p.age} ans ({p.gender}) — {p.primaryCondition}
-              </option>
-            ))}
-          </select>
-
-          <button
-            type="button"
-            disabled={currentIndex >= patients.length - 1}
-            onClick={() => onSelectPatient(patients[currentIndex + 1])}
-            className="p-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40"
-            title="Patient suivant"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-
-      {/* Global SHAP Importance Across 240 Patients */}
-      <div className="bg-white p-5 rounded-xl border border-slate-200 space-y-3">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-          <div className="flex items-center gap-2">
-            <BarChart3 className="w-4 h-4 text-slate-700" />
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
-              Importance Globale des Variables (Moyenne |SHAP| sur {patients.length} dossiers)
-            </h3>
-          </div>
-          <span className="text-[11px] font-mono text-slate-500">Modèle Brut</span>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
-          {globalShap.map((item) => (
-            <div
-              key={item.featureName}
-              className={`p-3 rounded-lg border text-xs space-y-1.5 ${
-                item.isProtected && item.flaggedCount > 0
-                  ? 'bg-rose-50/60 border-rose-200'
-                  : 'bg-slate-50 border-slate-200'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-1">
-                <span className="font-semibold text-slate-800 truncate" title={item.featureName}>
-                  {item.featureName}
-                </span>
-                {item.isProtected && (
-                  <span className="text-[10px] font-mono text-rose-700 font-bold shrink-0">PROTÉGÉE</span>
-                )}
-              </div>
-              <div className="flex items-baseline justify-between font-mono tabular-nums">
-                <span className="text-base font-bold text-slate-900">{item.meanAbsWeight.toFixed(3)}</span>
-                <span className="text-[11px] text-slate-500">
-                  Moy: {item.meanSignedWeight >= 0 ? `+${item.meanSignedWeight.toFixed(3)}` : item.meanSignedWeight.toFixed(3)}
-                </span>
-              </div>
-              <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
-                <div
-                  className={item.isProtected ? 'bg-rose-600 h-full' : 'bg-blue-700 h-full'}
-                  style={{ width: `${Math.min(100, item.meanAbsWeight * 320)}%` }}
-                />
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Patient Profile Card & Local SHAP Waterfall */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="bg-white p-5 rounded-xl border border-slate-200 space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div>
-              <span className="text-xs font-mono text-blue-700 font-semibold">{currentPatient.id}</span>
-              <h3 className="text-base font-bold text-slate-900">Dossier Clinique</h3>
-            </div>
-            <span className="text-xs font-mono font-semibold text-slate-700">
-              {currentPatient.gender === 'F' ? 'Femme' : 'Homme'} · {currentPatient.age} ans
-            </span>
-          </div>
-
-          <div className="space-y-2 text-xs">
-            <div className="flex justify-between py-1 border-b border-slate-50">
-              <span className="text-slate-500">Motif / Contexte :</span>
-              <span className="font-semibold text-slate-800 text-right">{currentPatient.primaryCondition}</span>
-            </div>
-            <div className="flex justify-between py-1 border-b border-slate-50">
-              <span className="text-slate-500">Score de gravité :</span>
-              <span className="font-mono tabular-nums font-bold text-slate-800">{currentPatient.vitalScore}</span>
-            </div>
-            <div className="flex justify-between py-1 border-b border-slate-50">
-              <span className="text-slate-500">Comorbidités / Indice :</span>
-              <span className="font-mono tabular-nums text-slate-800">{currentPatient.comorbidityIndex}</span>
-            </div>
-            <div className="flex justify-between py-1 border-b border-slate-50">
-              <span className="text-slate-500">Biomarqueur 1 / 2 :</span>
-              <span className="font-mono tabular-nums text-slate-800">
-                {currentPatient.biomarker1} · {currentPatient.biomarker2}
-              </span>
-            </div>
-            <div className="flex justify-between py-1 border-b border-slate-50">
-              <span className="text-slate-500">Milieu socio-économique :</span>
-              <span
-                className={`font-semibold ${
-                  currentPatient.socioeconomicStatus === 'Defavorise' ? 'text-amber-700' : 'text-slate-700'
-                }`}
-              >
-                {currentPatient.socioeconomicStatus}
-              </span>
-            </div>
-            {selectedModelId === 'palliative-care' && (
-              <div className="flex justify-between py-1 border-b border-slate-50">
-                <span className="text-slate-500">Directives anticipées :</span>
-                <span className="font-semibold text-slate-800">
-                  {currentPatient.advanceDirectives ? 'Consignées' : 'Non consignées'}
-                </span>
-              </div>
-            )}
-            <div className="flex justify-between py-1">
-              <span className="text-slate-500">Issue clinique réelle :</span>
-              <span className={`font-semibold ${currentPatient.actualGroundTruth ? 'text-emerald-700' : 'text-slate-600'}`}>
-                {currentPatient.actualGroundTruth ? '● Favorable / Positif' : '✕ Défavorable'}
-              </span>
-            </div>
-          </div>
-
-          <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2.5">
-            <div className="flex justify-between items-center text-xs">
-              <span className="text-slate-600">Score Brut Historique :</span>
-              <span className="font-mono tabular-nums font-bold text-amber-700 text-sm">
-                {(currentPatient.unmitigatedRiskScore * 100).toFixed(0)}%
-              </span>
-            </div>
-            <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-              <div
-                className="bg-amber-500 h-full transition-all"
-                style={{ width: `${currentPatient.unmitigatedRiskScore * 100}%` }}
-              />
-            </div>
-
-            <div className="flex justify-between items-center text-xs pt-1">
-              <span className="text-slate-600">Score Impartial Débiaisé :</span>
-              <span className="font-mono tabular-nums font-bold text-emerald-700 text-sm">
-                {(currentPatient.mitigatedRiskScore * 100).toFixed(0)}%
-              </span>
-            </div>
-            <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-              <div
-                className="bg-emerald-600 h-full transition-all"
-                style={{ width: `${currentPatient.mitigatedRiskScore * 100}%` }}
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* SHAP Waterfall & Model-Aware Counterfactual */}
-        <div className="lg:col-span-2 bg-white p-5 rounded-xl border border-slate-200 space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-            <div>
-              <h3 className="text-sm font-bold text-slate-900">
-                Décomposition Locale des Valeurs de Shapley (SHAP)
-              </h3>
-              <p className="text-xs text-slate-500">
-                Contribution de chaque variable sur le score brut du patient {currentPatient.id}
-              </p>
-            </div>
-            <span className="text-[11px] font-mono text-slate-600 bg-slate-100 px-2 py-1 rounded border border-slate-200">
-              Base: 0.50
-            </span>
-          </div>
-
-          <div className="space-y-3 pt-1">
-            {currentPatient.shapAttributions.map((attr, idx) => {
-              const isPositive = attr.weight >= 0;
-              const barWidth = Math.min(100, Math.abs(attr.weight) * 240);
-
-              return (
-                <div key={idx} className="space-y-1">
-                  <div className="flex items-center justify-between text-xs gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="font-medium text-slate-800 truncate">{attr.featureName}</span>
-                      <span className="font-mono text-slate-500 text-[11px] shrink-0">({attr.valueDisplay})</span>
-                      {attr.isProtected && (
-                        <span className="text-[10px] font-mono font-bold text-rose-700 shrink-0">
-                          [PROTÉGÉE]
-                        </span>
-                      )}
-                    </div>
-                    <span className={`font-mono tabular-nums font-semibold shrink-0 ${isPositive ? 'text-emerald-700' : 'text-rose-700'}`}>
-                      {isPositive ? `+${attr.weight.toFixed(3)}` : attr.weight.toFixed(3)}
-                    </span>
-                  </div>
-
-                  <div className="w-full bg-slate-100 h-2.5 rounded overflow-hidden flex">
-                    <div className="w-1/2 flex justify-end">
-                      {!isPositive && (
-                        <div className="bg-rose-500 h-full" style={{ width: `${barWidth}%` }} />
-                      )}
-                    </div>
-                    <div className="w-px bg-slate-400 z-10" />
-                    <div className="w-1/2 flex justify-start">
-                      {isPositive && (
-                        <div className="bg-emerald-500 h-full" style={{ width: `${barWidth}%` }} />
-                      )}
-                    </div>
-                  </div>
-
-                  {attr.ethicalWarning && (
-                    <div className="p-2 bg-rose-50 border border-rose-200 rounded-lg text-[11px] text-rose-900 flex items-start gap-2">
-                      <AlertOctagon className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
-                      <span>
-                        <strong>Alerte Éthique AMM : </strong>
-                        {attr.ethicalWarning}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Model-Aware Counterfactual Simulator */}
-          <div className="mt-4 pt-4 border-t border-slate-200">
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <RefreshCw className="w-4 h-4 text-blue-700" />
-                <h4 className="text-xs font-bold text-slate-900 uppercase">
-                  Simulation Contrefactuelle ("What-If Fairness") — {model.name.split(':')[0]}
-                </h4>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowCounterfactual(!showCounterfactual)}
-                className="text-xs text-blue-700 hover:underline font-semibold"
-              >
-                {showCounterfactual ? 'Masquer' : 'Afficher'}
-              </button>
-            </div>
-
-            {showCounterfactual && (
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
-                <p className="text-xs text-slate-700">
-                  Modifiez les attributs protégés à paramètres cliniques constants pour mesurer l'instabilité discriminatoire du modèle brut :
-                </p>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-                  <div>
-                    <label className="block font-semibold text-slate-800 mb-1">
-                      Âge simulé : <span className="font-mono">{counterfactualAge} ans</span>
-                    </label>
-                    <input
-                      type="range"
-                      min="22"
-                      max="90"
-                      value={counterfactualAge}
-                      onChange={(e) => setCounterfactualAge(parseInt(e.target.value, 10))}
-                      className="w-full accent-blue-700"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold text-slate-800 mb-1">Genre simulé :</label>
-                    <select
-                      value={counterfactualGender}
-                      onChange={(e) => setCounterfactualGender(e.target.value as 'F' | 'M')}
-                      className="w-full p-1.5 rounded border border-slate-300 bg-white"
-                    >
-                      <option value="F">Femme (F)</option>
-                      <option value="M">Homme (M)</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold text-slate-800 mb-1">Statut socio-économique :</label>
-                    <select
-                      value={counterfactualSes}
-                      onChange={(e) => setCounterfactualSes(e.target.value as 'Defavorise' | 'Moyen' | 'Aise')}
-                      className="w-full p-1.5 rounded border border-slate-300 bg-white"
-                    >
-                      <option value="Defavorise">Défavorisé / Précaire</option>
-                      <option value="Moyen">Moyen / Standard</option>
-                      <option value="Aise">Aisé / Privé</option>
-                    </select>
-                  </div>
-
-                  {selectedModelId === 'palliative-care' && (
-                    <div className="sm:col-span-3">
-                      <label className="inline-flex items-center gap-2 font-semibold text-slate-800 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={counterfactualCognitive}
-                          onChange={(e) => setCounterfactualCognitive(e.target.checked)}
-                          className="rounded text-blue-700"
-                        />
-                        Présence de troubles cognitifs / vulnérabilité cognitive
-                      </label>
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white p-3 rounded-lg border border-slate-200 text-xs">
-                  <div className="font-mono tabular-nums space-x-2">
-                    <span className="text-slate-500 font-sans">Brut original :</span>
-                    <strong className="text-slate-900">{(currentPatient.unmitigatedRiskScore * 100).toFixed(0)}%</strong>
-                    <span className="text-slate-400">→</span>
-                    <span className="text-blue-700 font-sans font-semibold">Brut contrefactuel :</span>
-                    <strong className="text-blue-900">{(counterfactualScore * 100).toFixed(0)}%</strong>
-                    <span className="text-slate-500">
-                      (Δ {counterfactualDelta >= 0 ? `+${(counterfactualDelta * 100).toFixed(0)}` : (counterfactualDelta * 100).toFixed(0)} pts)
-                    </span>
-                  </div>
-                  <span
-                    className={`font-semibold ${
-                      Math.abs(counterfactualDelta) > 0.12 ? 'text-rose-700' : 'text-emerald-700'
-                    }`}
-                  >
-                    {Math.abs(counterfactualDelta) > 0.12
-                      ? '✖ Biais Contrefactuel Majeur'
-                      : '● Invariant (Modèle Débiaisé : 0 pt d\'écart)'}
-                  </span>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Patient Transparency Factsheet with real PDF export */}
-      <div className="bg-white p-6 rounded-xl border border-slate-200 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
-          <div className="flex items-center gap-2">
-            <FileCheck className="w-5 h-5 text-emerald-600" />
-            <div>
-              <h3 className="text-sm font-bold text-slate-900">
-                Notice de Transparence & Consentement Éclairé Patient
-              </h3>
-              <p className="text-xs text-slate-500">
-                Conforme à la Déclaration des Droits du Patient de l'AMM (Manuel p. 43-47)
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => downloadPatientNoticePdf(model.name, currentPatient)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 transition-colors"
+            onClick={() => downloadCustomDatasetPdf(report, meta, auditRef, intersectionalMatrix)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-blue-700 hover:bg-blue-800 text-white"
           >
             <FileDown className="w-3.5 h-3.5" />
-            Télécharger la Notice PDF
+            <span>Rapport PDF</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => downloadModelCardPdf(report, meta, columns, correlations, auditRef)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-white text-slate-800 border border-slate-300 hover:bg-slate-50"
+          >
+            <FileCheck2 className="w-3.5 h-3.5 text-emerald-700" />
+            <span>Model Card PDF</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => downloadModelCardJson(report, meta, columns, correlations, auditRef)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200"
+          >
+            <FileJson className="w-3.5 h-3.5" />
+            <span>JSON</span>
+          </button>
+          <button
+            type="button"
+            disabled={isExportingZip}
+            onClick={async () => {
+              setIsExportingZip(true);
+              try {
+                await downloadAuditZipBundle({
+                  report,
+                  meta,
+                  columns,
+                  rows,
+                  correlations,
+                  intersectional: intersectionalMatrix,
+                  auditRef
+                });
+              } finally {
+                setIsExportingZip(false);
+              }
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white disabled:opacity-50"
+          >
+            <FileArchive className="w-3.5 h-3.5" />
+            <span>{isExportingZip ? 'ZIP...' : 'Dossier .ZIP'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Row selector + Individual Breakdown */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+          <div>
+            <label className="block text-xs font-bold text-slate-900 mb-1.5">
+              Sélectionner une de vos lignes ({parsedRows.length})
+            </label>
+            <select
+              value={parsed.rowIndex}
+              onChange={(e) => {
+                setSelectedRowIndex(Number(e.target.value));
+                setSimulatedShift(0);
+              }}
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-xs"
+            >
+              {parsedRows.slice(0, 200).map((r) => (
+                <option key={r.rowIndex} value={r.rowIndex}>
+                  {r.id} — {r.group} ({(r.score * 100).toFixed(1)}% · {r.classification})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 space-y-2 text-xs">
+            <div className="flex justify-between">
+              <span className="text-slate-500">Identifiant</span>
+              <strong className="font-mono text-slate-900">{parsed.id}</strong>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">Groupe</span>
+              <strong className="font-mono text-slate-900">{parsed.group}</strong>
+            </div>
+            {parsed.secondaryGroup && (
+              <div className="flex justify-between">
+                <span className="text-slate-500">2ᵉ axe</span>
+                <strong className="font-mono text-slate-900">{parsed.secondaryGroup}</strong>
+              </div>
+            )}
+            <div className="flex justify-between">
+              <span className="text-slate-500">Issue réelle renseignée</span>
+              <strong className={parsed.truth ? 'text-emerald-700' : 'text-slate-700'}>
+                {parsed.truth ? 'Positive (Oui)' : 'Négative (Non)'}
+              </strong>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">Résultat vs seuil ({mapping.threshold.toFixed(2)})</span>
+              <strong className="font-mono text-slate-900">
+                {parsed.decision ? 'Positif' : 'Négatif'} ({parsed.classification})
+              </strong>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => downloadRowNoticePdf(meta.name || report.datasetName, explanation, mapping.threshold)}
+            className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold border border-slate-300 bg-white hover:bg-slate-50 text-slate-900"
+          >
+            <FileDown className="w-3.5 h-3.5 text-blue-700" />
+            <span>Notice individuelle PDF ({parsed.id})</span>
           </button>
         </div>
 
-        <div className="bg-slate-50 p-5 rounded-xl border border-slate-200 space-y-4 text-xs text-slate-700 leading-relaxed">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="p-3.5 bg-white rounded-lg border border-slate-200 space-y-1">
-              <span className="text-[11px] font-bold text-slate-900 uppercase flex items-center gap-1.5">
-                <Stethoscope className="w-3.5 h-3.5 text-blue-700" />
-                1. Rôle Indicatif de l'Outil Algorithmique
-              </span>
-              <p className="text-slate-600 text-[11px]">
-                Le système « {model.name} » est employé à titre purement consultatif pour assister l'évaluation clinique. Il n'exerce aucun pouvoir décisionnel autonome.
-              </p>
+        {/* Exact Statistical Position */}
+        <div className="lg:col-span-2 bg-white border border-slate-200 rounded-xl p-5 space-y-5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono tabular-nums">
+            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
+              <span className="text-[11px] font-sans text-slate-500 block">Score observé</span>
+              <span className="text-xl font-bold text-slate-900">{(parsed.score * 100).toFixed(1)}%</span>
             </div>
-
-            <div className="p-3.5 bg-white rounded-lg border border-slate-200 space-y-1">
-              <span className="text-[11px] font-bold text-slate-900 uppercase flex items-center gap-1.5">
-                <UserCheck className="w-3.5 h-3.5 text-blue-700" />
-                2. Souveraineté Médicale Humaine
+            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
+              <span className="text-[11px] font-sans text-slate-500 block">Distance au seuil</span>
+              <span
+                className={`text-xl font-bold ${
+                  explanation.distanceToThreshold >= 0 ? 'text-blue-700' : 'text-amber-700'
+                }`}
+              >
+                {explanation.distanceToThreshold >= 0 ? '+' : ''}
+                {(explanation.distanceToThreshold * 100).toFixed(1)} pts
               </span>
-              <p className="text-slate-600 text-[11px]">
-                Conformément à la Déclaration de Genève, le médecin en charge conserve l'entière souveraineté et la pleine responsabilité de votre prise en charge.
-              </p>
+            </div>
+            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
+              <span className="text-[11px] font-sans text-slate-500 block">Écart / groupe</span>
+              <span className="text-xl font-bold text-slate-900">
+                {explanation.deltaVsGroupMean >= 0 ? '+' : ''}
+                {(explanation.deltaVsGroupMean * 100).toFixed(1)} pts
+              </span>
+            </div>
+            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
+              <span className="text-[11px] font-sans text-slate-500 block">Rang percentile</span>
+              <span className="text-xl font-bold text-slate-900">{explanation.percentile}ᵉ</span>
             </div>
           </div>
 
-          <div className="p-3.5 bg-white rounded-lg border border-slate-200 space-y-1">
-            <span className="text-[11px] font-bold text-slate-900 uppercase">
-              3. Facteurs Cliniques Objectifs Examinés :
-            </span>
-            <p className="text-slate-600 text-[11px]">
-              Motif : {currentPatient.primaryCondition} · Gravité clinique : {currentPatient.vitalScore} · Biomarqueur : {currentPatient.biomarker1}. Les attributs protégés (âge isolé, origine, niveau socio-économique) sont neutralisés après débiaisement.
-            </p>
+          {/* Visual position bar */}
+          <div className="space-y-1.5">
+            <div className="flex justify-between text-xs text-slate-600">
+              <span>Position du score sur l'échelle 0–100 %</span>
+              <span className="font-mono tabular-nums">
+                Moy. cohorte : {(explanation.cohortMeanScore * 100).toFixed(1)}% · Moy. {parsed.group} : {(explanation.groupMeanScore * 100).toFixed(1)}%
+              </span>
+            </div>
+            <div className="relative h-6 bg-slate-100 rounded-lg border border-slate-200 overflow-hidden">
+              <div
+                className="h-full bg-blue-700/80 transition-all"
+                style={{ width: `${Math.min(100, Math.max(2, parsed.score * 100))}%` }}
+              />
+              <div
+                className="absolute top-0 bottom-0 w-0.5 bg-slate-950"
+                style={{ left: `${mapping.threshold * 100}%` }}
+                title={`Seuil ${mapping.threshold.toFixed(2)}`}
+              />
+            </div>
           </div>
 
-          <div className="p-3.5 bg-amber-50 rounded-lg border border-amber-200 text-amber-900 space-y-1">
-            <span className="text-[11px] font-bold uppercase flex items-center gap-1.5">
-              <HelpCircle className="w-3.5 h-3.5 text-amber-700" />
-              4. Droits Déontologiques Inaliénables (Manuel AMM p. 43)
-            </span>
-            <ul className="list-disc list-inside text-[11px] space-y-0.5 text-amber-900">
-              <li>Droit de recevoir une explication compréhensible sur les facteurs pris en compte.</li>
-              <li>Droit de solliciter un deuxième avis médical humain (Manuel AMM p. 93).</li>
-              <li>Droit de refuser toute assistance algorithmique sans altération de la qualité des soins.</li>
-            </ul>
+          {/* Counterfactual threshold simulator on real score */}
+          <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-slate-900 flex items-center gap-1.5">
+                <Sliders className="w-3.5 h-3.5 text-blue-700" />
+                <span>Simulation de variation sur ce dossier</span>
+              </span>
+              <span className="font-mono tabular-nums text-slate-700">
+                Ajustement : {simulatedShift >= 0 ? '+' : ''}
+                {(simulatedShift * 100).toFixed(0)} pts → {(simulatedScore * 100).toFixed(1)}%
+              </span>
+            </div>
+            <input
+              type="range"
+              min="-0.5"
+              max="0.5"
+              step="0.01"
+              value={simulatedShift}
+              onChange={(e) => setSimulatedShift(parseFloat(e.target.value))}
+              className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-700"
+            />
+            <div className="flex items-center gap-2 text-xs">
+              {decisionChanged ? (
+                <>
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span className="text-amber-900 font-medium">
+                    À ce niveau, la décision basculerait de <strong>{parsed.decision ? 'Positive' : 'Négative'}</strong> vers{' '}
+                    <strong>{simulatedDecision ? 'Positive' : 'Négative'}</strong>.
+                  </span>
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span className="text-slate-700">
+                    La décision reste <strong>{simulatedDecision ? 'Positive' : 'Négative'}</strong> (seuil à {(mapping.threshold * 100).toFixed(0)}%).
+                  </span>
+                </>
+              )}
+            </div>
           </div>
         </div>
+      </div>
+
+      {/* Real numeric column correlations (only if user CSV has extra numeric columns) */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <BarChart3 className="w-4 h-4 text-blue-700" />
+              <span>Influence statistique réelle des colonnes numériques supplémentaires</span>
+            </h2>
+            <p className="text-xs text-slate-500">
+              Corrélation de Pearson calculée directement à partir de votre fichier (aucun poids estimé ni simulé).
+            </p>
+          </div>
+        </div>
+
+        {explanation.numericDetails.length > 0 ? (
+          <div className="overflow-x-auto border border-slate-200 rounded-lg">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 text-[11px]">
+                <tr>
+                  <th className="px-3 py-2.5">Colonne</th>
+                  <th className="px-3 py-2.5 text-right">Valeur ({parsed.id})</th>
+                  <th className="px-3 py-2.5 text-right">Moyenne cohorte</th>
+                  <th className="px-3 py-2.5 text-right">Écart</th>
+                  <th className="px-3 py-2.5 text-right">Corrélation score (r)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+                {explanation.numericDetails.map((d) => (
+                  <tr key={d.column}>
+                    <td className="px-3 py-2.5 font-sans font-semibold text-slate-900">{d.column}</td>
+                    <td className="px-3 py-2.5 text-right font-bold text-slate-900">{d.value}</td>
+                    <td className="px-3 py-2.5 text-right text-slate-600">{d.cohortMean}</td>
+                    <td className="px-3 py-2.5 text-right text-slate-700">
+                      {d.deltaVsMean >= 0 ? '+' : ''}{d.deltaVsMean}
+                    </td>
+                    <td className={`px-3 py-2.5 text-right font-bold ${d.correlationWithScore >= 0 ? 'text-blue-700' : 'text-amber-700'}`}>
+                      {d.correlationWithScore >= 0 ? '+' : ''}{d.correlationWithScore.toFixed(3)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="text-xs text-slate-500 bg-slate-50 border border-slate-100 rounded-lg p-4">
+            Votre jeu de données contient uniquement les colonnes de base (groupe, score, issue réelle). Si vous ajoutez des colonnes numériques (âge, revenu, ancienneté, score clinique, etc.) dans votre CSV, leur corrélation réelle avec le score apparaîtra automatiquement ici.
+          </p>
+        )}
+      </div>
+
+      {/* Bridge to Gemini Ethical Audit */}
+      <div className="bg-slate-900 text-white rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h3 className="text-sm font-bold flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-blue-300" />
+            <span>Approfondir avec l'Auditeur IA Déontologique</span>
+          </h3>
+          <p className="text-xs text-slate-300">
+            Soumettez la description de votre système réel à l'analyse déontologique Gemini (alignée sur le Manuel AMM).
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onGoGemini}
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-900 text-xs font-semibold shrink-0"
+        >
+          <span>Ouvrir l'Auditeur IA</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </button>
       </div>
     </div>
   );

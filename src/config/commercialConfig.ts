@@ -34,10 +34,10 @@ export const SAAS_PLANS: CommercialPlanConfig[] = [
     annualMonthlyPriceEur: 0,
     quotaLabel: '3 audits IA Gemini inclus',
     features: [
-      'Accès complet aux 5 modèles cliniques de référence (1 200 cas)',
-      'Explicabilité SHAP locale/globale & simulateur contrefactuel',
-      '3 audits déontologiques Gemini + veille PubMed / Europe PMC',
-      'Import d\'exemple CSV & export PDF avec mention expérimentale'
+      'Saisie manuelle directe & import CSV / JSON illimité (100 % local navigateur)',
+      'Parcours guidé en 3 étapes : Données, Analyse des biais, Explications & Exports',
+      '3 audits déontologiques Gemini + veille PubMed / Europe PMC en direct',
+      'Model Cards EU AI Act / AMM, rapports PDF & export CSV sans frais cachés'
     ]
   },
   {
@@ -52,9 +52,9 @@ export const SAAS_PLANS: CommercialPlanConfig[] = [
     stripeAnnualKey: 'pro_annual',
     features: [
       '50 audits IA déontologiques Gemini / mois (proxy sécurisé)',
-      'Import illimité de cohortes CSV / JSON externes (100 % local RGPD)',
-      'Archivage persistant Firestore & certificats PDF complets',
-      'Matrice d\'impartialité (DIR, EOD, SPD, AOD, VP/FP/VN/FN)'
+      'Archivage synthétique Firestore & certificats PDF complets',
+      'Matrice d\'impartialité (DIR, EOD, SPD, AOD, VP/FP/VN/FN) & Comparateur v1/v2',
+      'Accompagnement prioritaire pour la gouvernance & l\'export réglementaire'
     ]
   },
   {
@@ -82,7 +82,7 @@ export const WHITE_LABEL_OFFER = {
   indicativePrice: 'À partir de 4 900 € HT (Licence Source) · Cession complète sur offre',
   includedAssets: [
     'Code source complet React 19 + TypeScript + Tailwind v4 + Express Node.js',
-    'Moteur statistique d\'équité (DIR, EOD, SPD, AOD) & calculateur SHAP / contrefactuels',
+    'Moteur statistique d\'équité (DIR, EOD, SPD, AOD), corrélations de Pearson & explications statistiques exactes',
     'Backend proxy sécurisé (Helmet, Rate Limit, vérif JWT Firebase, Gemini + Stripe-ready)',
     'Base Cloud Firestore provisionnée + règles de sécurité durcies & documentation complète',
     'Cession des droits d\'exploitation commerciale ou déploiement marque blanche sur votre domaine'
@@ -147,34 +147,34 @@ export const SELLER_LISTING_COPY = {
   titleFr: 'AETHOS-Med — Plateforme Clé en Main d\'Audit IA Éthique & Impartialité Clinique (React, TypeScript, Firebase)',
   titleEn: 'AETHOS-Med — Turnkey Clinical AI Fairness & Ethics Audit SaaS (React 19, TypeScript, Firebase, Gemini)',
   taglineFr:
-    'Auditez les biais algorithmiques, générez des Model Cards EU AI Act / AMM et expliquez les décisions IA avec SHAP — 100 % RGPD (CSV local).',
+    'Auditez vos propres données CSV/JSON ou saisies manuelles en 3 étapes, détectez les biais statistiques et exportez vos Model Cards EU AI Act / AMM — 100 % local navigateur.',
   taglineEn:
-    'Audit healthcare AI bias, export EU AI Act / WMA Model Cards, and explain predictions with SHAP — 100% browser-local privacy.',
-  descriptionFr: `AETHOS-Med est une plateforme web complète et prête à commercialiser dédiée à la transparence, à l'impartialité et à la gouvernance éthique des algorithmes de décision clinique (alignée sur le Manuel d'Éthique Médicale de l'AMM, 3ᵉ édition).
+    'Audit your own CSV/JSON or manual datasets in 3 guided steps, detect statistical bias, and export EU AI Act / WMA Model Cards — 100% browser-local privacy.',
+  descriptionFr: `AETHOS-Med est une plateforme web complète et prête à commercialiser dédiée à la transparence, à l'impartialité et à la gouvernance éthique des algorithmes de décision clinique (alignée sur le Manuel d'Éthique Médicale de l'AMM, 3ᵉ édition). Zéro score inventé : tout est calculé en temps réel sur les données saisies ou importées par l'utilisateur.
 
 Ce qui est inclus dans l'actif :
-• 5 modèles cliniques de référence pré-chargés (1 200 dossiers synthétiques, incluant soins palliatifs)
-• Moteur statistique complet : DIR, EOD, SPD, AOD, matrices de confusion et Audit Intersectionnel 2D
-• Analyseur CSV / JSON externe 100 % local navigateur (zéro transfert patient) + Comparateur v1 vs v2
-• Explicabilité SHAP locale/globale, simulateur contrefactuel & Notice patient PDF
-• Export PDF Rapport complet, Model Card PDF (EU AI Act / AMM) et JSON structuré
+• Parcours guidé simple en 3 étapes : Ajouter mes données → Analyser les biais → Expliquer & exporter
+• Import CSV / JSON illimité + saisie manuelle ligne par ligne (100 % local navigateur, zéro frais serveur)
+• Moteur statistique complet : DIR, EOD, SPD, AOD, matrices de confusion, Audit Intersectionnel 2D & Comparateur v1 vs v2
+• Explications statistiques exactes (percentile, écart au seuil, corrélations de Pearson) & Notice patient PDF
+• Export PDF Rapport complet, Model Card PDF (EU AI Act / AMM), export CSV et JSON structuré
 • Connexion temps réel aux bases PubMed, Europe PMC et ClinicalTrials.gov
-• Auditeur déontologique IA (proxy serveur sécurisé Gemini) avec gestion des quotas
+• Auditeur déontologique IA (proxy serveur sécurisé Gemini) avec pré-remplissage depuis les données locales
 • Architecture commerciale complète : Auth Firebase, Firestore RBAC, Console Admin, CGV/Mentions/RGPD
 • Compatible boutique externe sans frais fixes (Gumroad, Payhip, Lemon Squeezy, Shopify) + Stripe optionnel`,
-  descriptionEn: `AETHOS-Med is a turnkey SaaS web application built for ethical AI governance, bias auditing, and explainability in clinical decision systems (grounded in the World Medical Association's Medical Ethics Manual, 3rd ed.).
+  descriptionEn: `AETHOS-Med is a turnkey SaaS web application built for ethical AI governance, bias auditing, and explainability in clinical decision systems (grounded in the World Medical Association's Medical Ethics Manual, 3rd ed.). Zero fake scores: every metric is computed live on the user's own data.
 
 Included in the package:
-• 5 pre-built clinical reference models (1,200 synthetic cases incl. palliative care cohort)
-• Full fairness engine: DIR, EOD, SPD, AOD, confusion matrices & 2D Intersectional Bias Heatmap
-• 100% client-side CSV / JSON bias detector (zero patient data upload) + v1 vs v2 Model Comparator
-• Local/global SHAP explainability, counterfactual simulator & patient notice PDF export
-• Structured PDF audit reports, EU AI Act / WMA Model Card PDF & JSON exports
+• Simple 3-step guided workflow: Add my data → Analyze bias → Explain & export
+• Unlimited CSV / JSON import + direct manual row-by-row editor (100% browser-local, zero upload fees)
+• Full fairness engine: DIR, EOD, SPD, AOD, confusion matrices, 2D Intersectional Bias Heatmap & v1 vs v2 Comparator
+• Exact statistical explanations (percentiles, threshold distance, Pearson correlations) & patient notice PDF export
+• Structured PDF audit reports, EU AI Act / WMA Model Card PDF, CSV & JSON exports
 • Live PubMed, Europe PMC & ClinicalTrials.gov research API integrations
-• Secure server-side AI ethics auditor (Gemini proxy) with user quota enforcement
+• Secure server-side AI ethics auditor (Gemini proxy) with optional pre-fill from local user data
 • Commercial-ready stack: Firebase Auth, hardened Firestore RBAC rules, Admin console, B2B legal templates
 • Zero-fee external checkout links (Gumroad, Payhip, Lemon Squeezy, Shopify) + optional Stripe backend`,
-  tags: 'AI ethics, healthcare SaaS, fairness audit, SHAP explainability, EU AI Act, React 19, TypeScript, Firebase, turnkey app, medical AI governance',
+  tags: 'AI ethics, healthcare SaaS, fairness audit, bias detection, CSV audit, EU AI Act, React 19, TypeScript, Firebase, turnkey app, medical AI governance',
   recommendedPricing: [
     'Abonnement SaaS Pro : 79 € – 99 € / mois (ou 290 € licence annuelle équipe)',
     'Licence Source / Marque Blanche (Gumroad / Payhip) : 490 € – 4 900 € selon droits de revente',

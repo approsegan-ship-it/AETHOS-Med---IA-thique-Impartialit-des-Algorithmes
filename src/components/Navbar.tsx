@@ -1,9 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   Home,
-  LayoutDashboard,
-  Scale,
-  Eye,
+  Upload,
+  BarChart3,
+  FileCheck2,
   BookOpen,
   ShieldCheck,
   Search,
@@ -19,9 +19,9 @@ import { useAuth } from '../contexts/AuthContext';
 
 export type TabKey =
   | 'home'
-  | 'dashboard'
-  | 'fairness'
-  | 'explainability'
+  | 'data'
+  | 'analyze'
+  | 'explain'
   | 'amm-framework'
   | 'case-studies'
   | 'science'
@@ -37,14 +37,14 @@ interface NavbarProps {
 
 export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab, onOpenReport }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [openMenu, setOpenMenu] = useState<'audit' | 'ref' | null>(null);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const navRef = useRef<HTMLDivElement | null>(null);
   const { user, profile, isAdmin } = useAuth();
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (navRef.current && !navRef.current.contains(e.target as Node)) {
-        setOpenMenu(null);
+        setToolsOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -53,32 +53,23 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab, onOpenRe
 
   const handleSelect = (id: TabKey) => {
     onSelectTab(id);
-    setOpenMenu(null);
+    setToolsOpen(false);
     setMobileMenuOpen(false);
   };
 
-  const auditItems: { id: TabKey; label: string; desc: string; icon: React.ElementType }[] = [
+  const toolItems: { id: TabKey; label: string; desc: string; icon: React.ElementType }[] = [
     {
-      id: 'fairness',
-      label: 'Audit & Biais (CSV / v1 vs v2)',
-      desc: 'Métriques DIR/EOD, intersectionnel 2D et import local',
-      icon: Scale
-    },
-    {
-      id: 'explainability',
-      label: 'SHAP / Contrefactuels',
-      desc: 'Explicabilité individuelle et notice patient PDF',
-      icon: Eye
+      id: 'explain',
+      label: 'Expliquer & Exporter (Étape 3)',
+      desc: 'Position statistique par dossier, Notice & Model Card',
+      icon: FileCheck2
     },
     {
       id: 'gemini-audit',
-      label: 'Audit IA Gemini',
-      desc: 'Évaluation déontologique structurée côté serveur',
+      label: 'Auditeur IA Gemini',
+      desc: 'Analyse déontologique de votre vrai algorithme',
       icon: Sparkles
-    }
-  ];
-
-  const refItems: { id: TabKey; label: string; desc: string; icon: React.ElementType }[] = [
+    },
     {
       id: 'amm-framework',
       label: 'Manuel AMM (3ᵉ Éd.)',
@@ -87,20 +78,19 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab, onOpenRe
     },
     {
       id: 'case-studies',
-      label: 'Cas Cliniques',
-      desc: 'Scénarios interactifs et résolutions commentées',
+      label: 'Cas du Manuel AMM',
+      desc: 'Dilemmes pédagogiques issus du manuel officiel',
       icon: ShieldCheck
     },
     {
       id: 'science',
       label: 'Littérature Scientifique',
-      desc: 'Europe PMC, PubMed et ClinicalTrials.gov live',
+      desc: 'Europe PMC, PubMed et ClinicalTrials.gov en direct',
       icon: Search
     }
   ];
 
-  const isAuditActive = ['fairness', 'explainability', 'gemini-audit'].includes(activeTab);
-  const isRefActive = ['amm-framework', 'case-studies', 'science'].includes(activeTab);
+  const isToolsActive = ['explain', 'gemini-audit', 'amm-framework', 'case-studies', 'science'].includes(activeTab);
 
   return (
     <header className="sticky top-0 z-40 bg-white border-b border-slate-200 no-print" ref={navRef}>
@@ -115,7 +105,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab, onOpenRe
             AETHOS-Med
           </button>
 
-          {/* Zone 2: 5 concise single-line navigation links */}
+          {/* Zone 2: Concise single-line navigation links */}
           <nav className="hidden lg:flex items-center gap-6 text-sm font-medium text-slate-600" aria-label="Navigation principale">
             <button
               type="button"
@@ -131,79 +121,46 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab, onOpenRe
 
             <button
               type="button"
-              onClick={() => handleSelect('dashboard')}
+              onClick={() => handleSelect('data')}
               className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
-                activeTab === 'dashboard'
+                activeTab === 'data'
                   ? 'border-slate-900 text-slate-900 font-semibold'
                   : 'border-transparent hover:text-slate-900'
               }`}
             >
-              Synthèse
+              Mes données
             </button>
 
-            {/* Dropdown: Audit & XAI */}
+            <button
+              type="button"
+              onClick={() => handleSelect('analyze')}
+              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
+                activeTab === 'analyze'
+                  ? 'border-slate-900 text-slate-900 font-semibold'
+                  : 'border-transparent hover:text-slate-900'
+              }`}
+            >
+              Analyser
+            </button>
+
             <div className="relative">
               <button
                 type="button"
-                onClick={() => setOpenMenu((m) => (m === 'audit' ? null : 'audit'))}
-                aria-expanded={openMenu === 'audit'}
+                onClick={() => setToolsOpen((v) => !v)}
+                aria-expanded={toolsOpen}
                 className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
-                  isAuditActive
+                  isToolsActive
                     ? 'border-slate-900 text-slate-900 font-semibold'
                     : 'border-transparent hover:text-slate-900'
                 }`}
               >
-                <span>Outils d'audit</span>
+                <span>Outils</span>
                 <ChevronDown className="w-3.5 h-3.5" />
               </button>
 
-              {openMenu === 'audit' && (
+              {toolsOpen && (
                 <div className="absolute left-0 top-full mt-2 w-80 bg-white border border-slate-200 rounded-xl shadow-lg p-2 z-50">
-                  {auditItems.map((item) => {
-                    const Icon = item.icon;
-                    const active = activeTab === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => handleSelect(item.id)}
-                        className={`w-full text-left p-2.5 rounded-lg flex items-start gap-2.5 transition-colors ${
-                          active ? 'bg-slate-900 text-white' : 'hover:bg-slate-50 text-slate-800'
-                        }`}
-                      >
-                        <Icon className={`w-4 h-4 shrink-0 mt-0.5 ${active ? 'text-blue-300' : 'text-blue-700'}`} />
-                        <div>
-                          <div className="text-xs font-semibold">{item.label}</div>
-                          <div className={`text-[11px] ${active ? 'text-slate-300' : 'text-slate-500'}`}>
-                            {item.desc}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {/* Dropdown: Référentiel */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setOpenMenu((m) => (m === 'ref' ? null : 'ref'))}
-                aria-expanded={openMenu === 'ref'}
-                className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
-                  isRefActive
-                    ? 'border-slate-900 text-slate-900 font-semibold'
-                    : 'border-transparent hover:text-slate-900'
-                }`}
-              >
-                <span>Référentiel</span>
-                <ChevronDown className="w-3.5 h-3.5" />
-              </button>
-
-              {openMenu === 'ref' && (
-                <div className="absolute left-0 top-full mt-2 w-80 bg-white border border-slate-200 rounded-xl shadow-lg p-2 z-50">
-                  {refItems.map((item) => {
+                  {toolItems.map((item) => {
                     const Icon = item.icon;
                     const active = activeTab === item.id;
                     return (
@@ -264,7 +221,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab, onOpenRe
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
             >
               <FileText className="w-3.5 h-3.5" />
-              <span>Certificat PDF</span>
+              <span>Exporter PDF</span>
             </button>
 
             <button
@@ -278,7 +235,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab, onOpenRe
           </div>
         </div>
 
-        {/* Mobile Drawer — All modules reachable in 1 tap */}
+        {/* Mobile Drawer */}
         {mobileMenuOpen && (
           <nav
             className="lg:hidden pb-4 pt-2 border-t border-slate-100 grid grid-cols-2 gap-1.5"
@@ -286,14 +243,14 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab, onOpenRe
           >
             {[
               { id: 'home' as TabKey, label: 'Accueil', icon: Home },
-              { id: 'dashboard' as TabKey, label: 'Synthèse', icon: LayoutDashboard },
-              { id: 'fairness' as TabKey, label: 'Audit & Biais', icon: Scale },
-              { id: 'explainability' as TabKey, label: 'SHAP / XAI', icon: Eye },
-              { id: 'gemini-audit' as TabKey, label: 'Audit IA', icon: Sparkles },
+              { id: 'data' as TabKey, label: '1. Mes données', icon: Upload },
+              { id: 'analyze' as TabKey, label: '2. Analyser', icon: BarChart3 },
+              { id: 'explain' as TabKey, label: '3. Expliquer', icon: FileCheck2 },
+              { id: 'gemini-audit' as TabKey, label: 'Audit IA Gemini', icon: Sparkles },
               { id: 'amm-framework' as TabKey, label: 'Manuel AMM', icon: BookOpen },
-              { id: 'case-studies' as TabKey, label: 'Cas Cliniques', icon: ShieldCheck },
+              { id: 'case-studies' as TabKey, label: 'Cas du Manuel', icon: ShieldCheck },
               { id: 'science' as TabKey, label: 'Littérature', icon: Search },
-              { id: 'subscription' as TabKey, label: 'Boutique & Tarifs', icon: ShoppingBag },
+              { id: 'subscription' as TabKey, label: 'Boutique', icon: ShoppingBag },
               ...(isAdmin ? [{ id: 'admin' as TabKey, label: 'Admin', icon: Shield }] : [])
             ].map((tab) => {
               const Icon = tab.icon;
