@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useDataset } from '../contexts/DatasetContext';
 import { useAuth } from '../contexts/AuthContext';
+import { useLanguage } from '../contexts/LanguageContext';
 import { parseDatasetFile } from '../utils/csvParser';
 import {
   downloadCustomDatasetPdf,
@@ -59,6 +60,7 @@ export const FairnessAuditModule: React.FC<FairnessAuditModuleProps> = ({
   } = useDataset();
 
   const { user, saveAuditLog } = useAuth();
+  const { lang, t } = useLanguage();
   const [archivingState, setArchivingState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [isExportingZip, setIsExportingZip] = useState<boolean>(false);
   const [searchTerm, setSearchTerm] = useState<string>('');
@@ -127,7 +129,8 @@ export const FairnessAuditModule: React.FC<FairnessAuditModuleProps> = ({
         rows,
         correlations,
         intersectional: intersectionalMatrix,
-        auditRef
+        auditRef,
+        lang
       });
     } finally {
       setIsExportingZip(false);
@@ -175,12 +178,12 @@ export const FairnessAuditModule: React.FC<FairnessAuditModuleProps> = ({
 
   const statusLabel =
     report.status === 'EQUITABLE'
-      ? { text: 'Équitable', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' }
+      ? { text: t.analyze.statusEquitable, cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' }
       : report.status === 'BIAIS_MODERE'
-      ? { text: 'Biais modéré', cls: 'bg-amber-50 text-amber-800 border-amber-200' }
+      ? { text: t.analyze.statusModerate, cls: 'bg-amber-50 text-amber-800 border-amber-200' }
       : report.status === 'INCOMPLET'
-      ? { text: 'Ajoutez un 2ᵉ groupe', cls: 'bg-slate-100 text-slate-700 border-slate-300' }
-      : { text: 'Biais critique', cls: 'bg-rose-50 text-rose-800 border-rose-200' };
+      ? { text: t.analyze.statusIncomplete, cls: 'bg-slate-100 text-slate-700 border-slate-300' }
+      : { text: t.analyze.statusCritical, cls: 'bg-rose-50 text-rose-800 border-rose-200' };
 
   return (
     <div className="space-y-6">
@@ -188,9 +191,9 @@ export const FairnessAuditModule: React.FC<FairnessAuditModuleProps> = ({
       <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-            <span>{meta.domain || 'Audit réel'}</span>
+            <span>{meta.domain || 'AETHOS-Med'}</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono tabular-nums">{report.validRows} / {rows.length} lignes valides</span>
+            <span className="font-mono tabular-nums">{report.validRows} / {rows.length} {t.analyze.validRows}</span>
             <span aria-hidden="true">·</span>
             <span className={`px-2 py-0.5 rounded border font-semibold text-[11px] ${statusLabel.cls}`}>
               {statusLabel.text}
@@ -211,30 +214,30 @@ export const FairnessAuditModule: React.FC<FairnessAuditModuleProps> = ({
             {archivingState === 'saved' ? (
               <>
                 <Check className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Archivé</span>
+                <span>{t.analyze.archived}</span>
               </>
             ) : (
               <>
                 <Save className="w-3.5 h-3.5 text-blue-700" />
-                <span>{user ? 'Archiver résumé' : 'Archiver (Compte)'}</span>
+                <span>{user ? t.analyze.archiveBtn : t.analyze.archiveAccount}</span>
               </>
             )}
           </button>
           <button
             type="button"
-            onClick={() => downloadCustomDatasetPdf(report, meta, auditRef, intersectionalMatrix)}
+            onClick={() => downloadCustomDatasetPdf(report, meta, auditRef, intersectionalMatrix, lang)}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-700 hover:bg-blue-800 text-white"
           >
             <FileDown className="w-3.5 h-3.5" />
-            <span>Rapport PDF</span>
+            <span>{t.analyze.auditPdf}</span>
           </button>
           <button
             type="button"
-            onClick={() => downloadModelCardPdf(report, meta, columns, correlations, auditRef)}
+            onClick={() => downloadModelCardPdf(report, meta, columns, correlations, auditRef, lang)}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-800 border border-slate-300 hover:bg-slate-50"
           >
             <FileCheck2 className="w-3.5 h-3.5 text-emerald-700" />
-            <span>Model Card PDF</span>
+            <span>{t.analyze.modelCardPdf}</span>
           </button>
           <button
             type="button"
@@ -242,7 +245,7 @@ export const FairnessAuditModule: React.FC<FairnessAuditModuleProps> = ({
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200"
           >
             <FileJson className="w-3.5 h-3.5" />
-            <span>JSON</span>
+            <span>{t.analyze.jsonBtn}</span>
           </button>
           <button
             type="button"
@@ -251,7 +254,7 @@ export const FairnessAuditModule: React.FC<FairnessAuditModuleProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white disabled:opacity-50"
           >
             <FileArchive className="w-3.5 h-3.5" />
-            <span>{isExportingZip ? 'ZIP...' : 'Dossier .ZIP'}</span>
+            <span>{isExportingZip ? t.analyze.zipWorking : t.analyze.zipBtn}</span>
           </button>
         </div>
       </div>

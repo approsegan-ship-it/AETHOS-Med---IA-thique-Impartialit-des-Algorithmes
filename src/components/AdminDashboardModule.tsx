@@ -249,30 +249,29 @@ export const AdminDashboardModule: React.FC = () => {
         </div>
       )}
 
-      {/* Zero-Fee Seller Kit for Gumroad / Payhip / Shopify / Flippa / Acquire */}
+      {/* NEXORA AI STORE Seller Kit */}
       <div className="bg-white p-5 rounded-xl border border-slate-200 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div>
             <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <Store className="w-4 h-4 text-blue-700" />
-              <span>Kit Vendeur — Mise en Boutique Directe (0 € / mois de frais fixes)</span>
+              <span>Kit Vendeur — NEXORA AI STORE (Approse, Bénin · Prix en FCFA)</span>
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Textes prêts à copier-coller pour Gumroad, Payhip, Lemon Squeezy, Shopify Starter, Flippa ou Acquire.com.
+              Textes prêts à copier-coller pour votre boutique NEXORA AI STORE et vos commandes WhatsApp.
               Consultez aussi le fichier <span className="font-mono font-semibold text-slate-700">SELLER_KIT.md</span>.
             </p>
           </div>
           <span className="text-[11px] font-mono font-semibold px-2.5 py-1 rounded border bg-slate-50 border-slate-200 text-slate-700 shrink-0">
-            Liens HTTPS actifs :{' '}
+            Liens NEXORA actifs :{' '}
             {
               [
+                safeExternalUrl(EXTERNAL_STORE_CONFIG.simpleUrl),
                 safeExternalUrl(EXTERNAL_STORE_CONFIG.proUrl),
-                safeExternalUrl(EXTERNAL_STORE_CONFIG.enterpriseUrl),
-                safeExternalUrl(EXTERNAL_STORE_CONFIG.sourceLicenseUrl),
-                safeExternalUrl(EXTERNAL_STORE_CONFIG.siteAcquisitionUrl)
+                safeExternalUrl(EXTERNAL_STORE_CONFIG.licenseUrl)
               ].filter(Boolean).length
             }{' '}
-            / 4
+            / 3
           </span>
         </div>
 

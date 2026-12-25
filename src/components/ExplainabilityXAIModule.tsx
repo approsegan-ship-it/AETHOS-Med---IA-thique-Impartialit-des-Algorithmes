@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useDataset } from '../contexts/DatasetContext';
+import { useLanguage } from '../contexts/LanguageContext';
 import { computeRowExplanation } from '../utils/fairnessCalculator';
 import {
   downloadCustomDatasetPdf,
@@ -44,6 +45,7 @@ export const ExplainabilityXAIModule: React.FC<ExplainabilityXAIModuleProps> = (
     setSelectedRowIndex
   } = useDataset();
 
+  const { lang, t } = useLanguage();
   const [simulatedShift, setSimulatedShift] = useState<number>(0);
   const [isExportingZip, setIsExportingZip] = useState<boolean>(false);
 
@@ -59,19 +61,15 @@ export const ExplainabilityXAIModule: React.FC<ExplainabilityXAIModuleProps> = (
           <Upload className="w-5 h-5 text-slate-600" />
         </div>
         <div className="space-y-1 max-w-md mx-auto">
-          <h2 className="text-base font-bold text-slate-900">
-            Ajoutez vos données pour expliquer chaque décision
-          </h2>
-          <p className="text-xs text-slate-600 leading-relaxed">
-            Aucun poids SHAP fictif n'est généré. Une fois vos propres lignes saisies ou importées, vous pourrez inspecter chaque dossier, sa position statistique et exporter vos rapports PDF / Model Card.
-          </p>
+          <h2 className="text-base font-bold text-slate-900">{t.explain.emptyTitle}</h2>
+          <p className="text-xs text-slate-600 leading-relaxed">{t.explain.emptyDesc}</p>
         </div>
         <button
           type="button"
           onClick={onGoData}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold"
         >
-          <span>Étape 1 : Ajouter mes données</span>
+          <span>{t.explain.emptyCta}</span>
           <ArrowRight className="w-3.5 h-3.5" />
         </button>
       </div>
@@ -89,30 +87,26 @@ export const ExplainabilityXAIModule: React.FC<ExplainabilityXAIModuleProps> = (
       {/* Header & Direct Exports */}
       <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1">
-          <div className="text-xs text-slate-500">
-            Étape 3 sur 3 · Explications statistiques exactes sur vos données (zéro coefficient inventé)
-          </div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-            Expliquer un dossier &amp; exporter les livrables
-          </h1>
+          <div className="text-xs text-slate-500">{t.explain.eyebrow}</div>
+          <h1 className="text-xl font-bold text-slate-900 tracking-tight">{t.explain.title}</h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => downloadCustomDatasetPdf(report, meta, auditRef, intersectionalMatrix)}
+            onClick={() => downloadCustomDatasetPdf(report, meta, auditRef, intersectionalMatrix, lang)}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-blue-700 hover:bg-blue-800 text-white"
           >
             <FileDown className="w-3.5 h-3.5" />
-            <span>Rapport PDF</span>
+            <span>{t.analyze.auditPdf}</span>
           </button>
           <button
             type="button"
-            onClick={() => downloadModelCardPdf(report, meta, columns, correlations, auditRef)}
+            onClick={() => downloadModelCardPdf(report, meta, columns, correlations, auditRef, lang)}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-white text-slate-800 border border-slate-300 hover:bg-slate-50"
           >
             <FileCheck2 className="w-3.5 h-3.5 text-emerald-700" />
-            <span>Model Card PDF</span>
+            <span>{t.analyze.modelCardPdf}</span>
           </button>
           <button
             type="button"
@@ -120,7 +114,7 @@ export const ExplainabilityXAIModule: React.FC<ExplainabilityXAIModuleProps> = (
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200"
           >
             <FileJson className="w-3.5 h-3.5" />
-            <span>JSON</span>
+            <span>{t.analyze.jsonBtn}</span>
           </button>
           <button
             type="button"
@@ -135,7 +129,8 @@ export const ExplainabilityXAIModule: React.FC<ExplainabilityXAIModuleProps> = (
                   rows,
                   correlations,
                   intersectional: intersectionalMatrix,
-                  auditRef
+                  auditRef,
+                  lang
                 });
               } finally {
                 setIsExportingZip(false);
@@ -144,7 +139,7 @@ export const ExplainabilityXAIModule: React.FC<ExplainabilityXAIModuleProps> = (
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white disabled:opacity-50"
           >
             <FileArchive className="w-3.5 h-3.5" />
-            <span>{isExportingZip ? 'ZIP...' : 'Dossier .ZIP'}</span>
+            <span>{isExportingZip ? t.analyze.zipWorking : t.analyze.zipBtn}</span>
           </button>
         </div>
       </div>
@@ -203,11 +198,11 @@ export const ExplainabilityXAIModule: React.FC<ExplainabilityXAIModuleProps> = (
 
           <button
             type="button"
-            onClick={() => downloadRowNoticePdf(meta.name || report.datasetName, explanation, mapping.threshold)}
+            onClick={() => downloadRowNoticePdf(meta.name || report.datasetName, explanation, mapping.threshold, lang)}
             className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold border border-slate-300 bg-white hover:bg-slate-50 text-slate-900"
           >
             <FileDown className="w-3.5 h-3.5 text-blue-700" />
-            <span>Notice individuelle PDF ({parsed.id})</span>
+            <span>{t.explain.noticePdf} ({parsed.id})</span>
           </button>
         </div>
 

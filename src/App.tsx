@@ -3,6 +3,7 @@ import { Navbar, TabKey } from './components/Navbar';
 import { WorkflowStepper } from './components/WorkflowStepper';
 import { ShowcaseHomeModule } from './components/ShowcaseHomeModule';
 import { useDataset } from './contexts/DatasetContext';
+import { useLanguage } from './contexts/LanguageContext';
 import type { LegalTab } from './components/LegalModal';
 import { Scale, HeartHandshake, BookOpen, ExternalLink } from 'lucide-react';
 
@@ -41,9 +42,10 @@ const LegalModal = lazy(() =>
 );
 
 function ModuleFallback() {
+  const { t } = useLanguage();
   return (
     <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-xs text-slate-500 font-medium">
-      Chargement du module…
+      {t.loadingModule}
     </div>
   );
 }
@@ -56,6 +58,7 @@ export default function App() {
     tab: 'mentions'
   });
   const { setSelectedRowIndex } = useDataset();
+  const { t } = useLanguage();
 
   const openLegal = (tab: LegalTab) => {
     setLegalModalState({ open: true, tab });
@@ -140,10 +143,10 @@ export default function App() {
               </div>
               <div>
                 <span className="font-bold text-slate-900 block">
-                  AETHOS-Med — Audit d'Éthique &amp; Impartialité Algorithmique
+                  {t.footer.subtitle}
                 </span>
                 <span className="text-[11px] text-slate-500">
-                  100 % données utilisateur locales · Zéro score inventé
+                  {t.footer.subline}
                 </span>
               </div>
             </div>
@@ -151,12 +154,12 @@ export default function App() {
             <div className="flex flex-wrap items-center gap-4 text-[11px]">
               <span className="flex items-center gap-1 text-slate-700">
                 <BookOpen className="w-3.5 h-3.5 text-blue-700" />
-                Manuel d'Éthique Médicale (AMM 3ᵉ Éd.)
+                {t.footer.handbook}
               </span>
               <span className="text-slate-300">|</span>
               <span className="flex items-center gap-1 text-slate-700">
                 <HeartHandshake className="w-3.5 h-3.5 text-teal-700" />
-                Déclarations de Genève &amp; d'Helsinki
+                {t.footer.declarations}
               </span>
               <span className="text-slate-300">|</span>
               <a
@@ -174,15 +177,15 @@ export default function App() {
           <div className="pt-4 border-t border-slate-100 flex flex-col md:flex-row items-center justify-between text-[11px] text-slate-500 gap-3">
             <div className="flex flex-wrap items-center justify-center md:justify-start gap-3">
               <button type="button" onClick={() => openLegal('mentions')} className="hover:text-slate-900 underline">
-                Mentions Légales
+                {t.footer.mentions}
               </button>
               <span aria-hidden="true">·</span>
               <button type="button" onClick={() => openLegal('cgv')} className="hover:text-slate-900 underline">
-                CGV / CGU B2B
+                {t.footer.cgv}
               </button>
               <span aria-hidden="true">·</span>
               <button type="button" onClick={() => openLegal('rgpd')} className="hover:text-slate-900 underline">
-                Confidentialité &amp; RGPD
+                {t.footer.privacy}
               </button>
               <span aria-hidden="true">·</span>
               <button
@@ -190,11 +193,11 @@ export default function App() {
                 onClick={() => setActiveTab('subscription')}
                 className="font-semibold text-blue-700 hover:underline"
               >
-                Boutique &amp; Licences
+                {t.footer.store}
               </button>
             </div>
-            <p className="text-[11px] text-slate-400 text-center md:text-right">
-              Outil expérimental de gouvernance et de recherche — Ne constitue pas une validation médicale ni un dispositif médical certifié.
+            <p className="text-[11px] text-slate-400 text-center md:text-end">
+              {t.footer.disclaimer}
             </p>
           </div>
         </div>

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useDataset } from '../contexts/DatasetContext';
+import { useLanguage } from '../contexts/LanguageContext';
 import {
   exportDatasetToCsv,
   generateEmptyCsvTemplate,
@@ -25,6 +26,7 @@ interface DataInputModuleProps {
 }
 
 export const DataInputModule: React.FC<DataInputModuleProps> = ({ onGoAnalyze }) => {
+  const { lang, t } = useLanguage();
   const {
     meta,
     columns,
@@ -65,7 +67,7 @@ export const DataInputModule: React.FC<DataInputModuleProps> = ({ onGoAnalyze })
       const parsed = await parseDatasetFile(file);
       importDataset(file.name, parsed.columns, parsed.rows);
       setUploadOk(
-        `${parsed.rows.length} ligne${parsed.rows.length > 1 ? 's' : ''} importée${parsed.rows.length > 1 ? 's' : ''} depuis « ${file.name} » et sauvegardée${parsed.rows.length > 1 ? 's' : ''} dans votre navigateur.`
+        `${parsed.rows.length} ${t.dataInput.importedOk} (${file.name})`
       );
     } catch (err: any) {
       setUploadError(err?.message || 'Impossible de lire ce fichier.');
@@ -137,15 +139,9 @@ export const DataInputModule: React.FC<DataInputModuleProps> = ({ onGoAnalyze })
       {/* Header */}
       <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1">
-          <div className="text-xs text-slate-500">
-            Étape 1 sur 3 · Stockage privé navigateur (aucune donnée transmise au serveur)
-          </div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-            Ajoutez vos propres données à auditer
-          </h1>
-          <p className="text-xs text-slate-600 max-w-2xl">
-            Aucune donnée fictive n'est pré-chargée. Importez un fichier CSV, Excel (.xlsx) ou JSON, ou saisissez vos lignes manuellement : tous les indicateurs se calculent aussitôt sur vos chiffres réels.
-          </p>
+          <div className="text-xs text-slate-500">{t.dataInput.eyebrow}</div>
+          <h1 className="text-xl font-bold text-slate-900 tracking-tight">{t.dataInput.title}</h1>
+          <p className="text-xs text-slate-600 max-w-2xl">{t.dataInput.subtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -156,7 +152,7 @@ export const DataInputModule: React.FC<DataInputModuleProps> = ({ onGoAnalyze })
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Exporter CSV</span>
+              <span>{t.dataInput.exportCsv}</span>
             </button>
           )}
           <button
@@ -165,7 +161,7 @@ export const DataInputModule: React.FC<DataInputModuleProps> = ({ onGoAnalyze })
             onClick={onGoAnalyze}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-blue-700 hover:bg-blue-800 text-white disabled:opacity-40 whitespace-nowrap transition-colors"
           >
-            <span>Passer à l'analyse</span>
+            <span>{t.dataInput.nextAnalyze}</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -189,7 +185,7 @@ export const DataInputModule: React.FC<DataInputModuleProps> = ({ onGoAnalyze })
                 entryMode === 'import' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Importer CSV / Excel / JSON
+              {t.dataInput.tabImport}
             </button>
             <button
               type="button"
@@ -198,18 +194,18 @@ export const DataInputModule: React.FC<DataInputModuleProps> = ({ onGoAnalyze })
                 entryMode === 'manual' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Saisie manuelle
+              {t.dataInput.tabManual}
             </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
             <button
               type="button"
-              onClick={() => downloadUserGuidePdf()}
+              onClick={() => downloadUserGuidePdf(lang)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 whitespace-nowrap"
             >
               <BookOpen className="w-3.5 h-3.5 text-blue-700" />
-              <span>Guide PDF</span>
+              <span>{t.dataInput.guidePdf}</span>
             </button>
             <button
               type="button"
@@ -217,7 +213,7 @@ export const DataInputModule: React.FC<DataInputModuleProps> = ({ onGoAnalyze })
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 whitespace-nowrap"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
-              <span>Modèle CSV vierge</span>
+              <span>{t.dataInput.emptyCsv}</span>
             </button>
           </div>
         </div>
@@ -228,12 +224,10 @@ export const DataInputModule: React.FC<DataInputModuleProps> = ({ onGoAnalyze })
               <Upload className="w-7 h-7 text-blue-700 mb-2.5" />
               <span className="text-sm font-semibold text-slate-900">
                 {meta.sourceFileName && rows.length > 0
-                  ? `Remplacer « ${meta.sourceFileName} » (${rows.length} lignes)`
-                  : 'Cliquez pour choisir un fichier .CSV, .XLSX (Excel) ou .JSON'}
+                  ? `${t.dataInput.dropReplace} « ${meta.sourceFileName} » (${rows.length})`
+                  : t.dataInput.dropTitle}
               </span>
-              <span className="text-xs text-slate-500 mt-1 max-w-lg">
-                Séparateurs virgule ou point-virgule acceptés, fichiers Excel .xlsx (jusqu'à 5 000 lignes / 10 Mo). Colonnes recommandées : <span className="font-mono text-slate-700">id, groupe, score, verite_reelle</span> (et <span className="font-mono text-slate-700">axe_secondaire</span> optionnel).
-              </span>
+              <span className="text-xs text-slate-500 mt-1 max-w-lg">{t.dataInput.dropHint}</span>
               <input
                 type="file"
                 accept=".csv,.json,.xlsx,text/csv,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -258,27 +252,25 @@ export const DataInputModule: React.FC<DataInputModuleProps> = ({ onGoAnalyze })
           </div>
         ) : (
           <form onSubmit={handleAddRow} className="space-y-4">
-            <p className="text-xs text-slate-600">
-              Ajoutez vos observations une par une. Pour mesurer l'impartialité, saisissez au moins <strong>2 groupes différents</strong>.
-            </p>
+            <p className="text-xs text-slate-600">{t.dataInput.manualHint}</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-xs items-end">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">ID (optionnel)</label>
+                <label className="block font-semibold text-slate-700 mb-1">{t.dataInput.idLabel}</label>
                 <input
                   type="text"
                   value={newId}
                   onChange={(e) => setNewId(e.target.value)}
-                  placeholder="Ex. D-001"
+                  placeholder="D-001"
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Groupe *</label>
+                <label className="block font-semibold text-slate-700 mb-1">{t.dataInput.groupLabel}</label>
                 <input
                   type="text"
                   value={newGroup}
                   onChange={(e) => setNewGroup(e.target.value)}
-                  placeholder="Ex. Homme / Femme"
+                  placeholder="A / B"
                   list="existing-groups"
                   className="w-full px-3 py-2 rounded-lg border border-slate-300"
                 />
@@ -289,34 +281,34 @@ export const DataInputModule: React.FC<DataInputModuleProps> = ({ onGoAnalyze })
                 </datalist>
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Score (0–1 ou %) *</label>
+                <label className="block font-semibold text-slate-700 mb-1">{t.dataInput.scoreLabel}</label>
                 <input
                   type="text"
                   inputMode="decimal"
                   value={newScore}
                   onChange={(e) => setNewScore(e.target.value)}
-                  placeholder="Ex. 0.72 ou 72"
+                  placeholder="0.72 / 72"
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono tabular-nums"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Issue réelle *</label>
+                <label className="block font-semibold text-slate-700 mb-1">{t.dataInput.truthLabel}</label>
                 <select
                   value={newTruth}
                   onChange={(e) => setNewTruth(e.target.value as '1' | '0')}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
                 >
-                  <option value="1">Oui / Positive (1)</option>
-                  <option value="0">Non / Négative (0)</option>
+                  <option value="1">{t.dataInput.truthYes}</option>
+                  <option value="0">{t.dataInput.truthNo}</option>
                 </select>
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">2ᵉ axe (optionnel)</label>
+                <label className="block font-semibold text-slate-700 mb-1">{t.dataInput.secondaryLabel}</label>
                 <input
                   type="text"
                   value={newSecondary}
                   onChange={(e) => setNewSecondary(e.target.value)}
-                  placeholder="Ex. 65+ ans"
+                  placeholder="65+"
                   className="w-full px-3 py-2 rounded-lg border border-slate-300"
                 />
               </div>
@@ -325,7 +317,7 @@ export const DataInputModule: React.FC<DataInputModuleProps> = ({ onGoAnalyze })
                 className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold h-[38px] whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" />
-                <span>Ajouter</span>
+                <span>{t.dataInput.addBtn}</span>
               </button>
             </div>
             {manualError && (
@@ -473,10 +465,8 @@ export const DataInputModule: React.FC<DataInputModuleProps> = ({ onGoAnalyze })
         <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
           <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
             <div className="text-xs">
-              <strong className="text-slate-900">Vos données ({rows.length} ligne{rows.length > 1 ? 's' : ''})</strong>
-              <span className="text-slate-500 ml-2">
-                Affichage des 25 premières lignes · Sauvegarde automatique locale
-              </span>
+              <strong className="text-slate-900">{t.dataInput.yourData} ({rows.length})</strong>
+              <span className="text-slate-500 ms-2">{t.dataInput.previewNote}</span>
             </div>
 
             {!confirmClear ? (
@@ -486,11 +476,11 @@ export const DataInputModule: React.FC<DataInputModuleProps> = ({ onGoAnalyze })
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-rose-700 hover:bg-rose-50 border border-rose-200"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Tout effacer</span>
+                <span>{t.dataInput.clearAll}</span>
               </button>
             ) : (
               <div className="flex items-center gap-2 text-xs">
-                <span className="text-rose-800 font-medium">Effacer toutes vos lignes locales ?</span>
+                <span className="text-rose-800 font-medium">{t.dataInput.confirmClearText}</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -500,14 +490,14 @@ export const DataInputModule: React.FC<DataInputModuleProps> = ({ onGoAnalyze })
                   }}
                   className="px-2.5 py-1 rounded bg-rose-700 hover:bg-rose-800 text-white font-semibold"
                 >
-                  Confirmer
+                  {t.dataInput.confirm}
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmClear(false)}
                   className="px-2.5 py-1 rounded border border-slate-300 bg-white text-slate-700"
                 >
-                  Annuler
+                  {t.dataInput.cancel}
                 </button>
               </div>
             )}

@@ -1,116 +1,112 @@
-export interface CommercialPlanConfig {
-  id: 'free' | 'pro' | 'enterprise';
+export interface StorePlanConfig {
+  id: 'simple' | 'pro' | 'license';
   badge?: string;
+  priceFcfa: number;
+  priceFormatted: string;
   audience: string;
   name: string;
-  monthlyPriceEur: number | null;
-  annualMonthlyPriceEur: number | null;
-  priceLabelCustom?: string;
-  quotaLabel: string;
+  summary: string;
   features: string[];
-  stripeMonthlyKey?: 'pro_monthly' | 'enterprise_monthly';
-  stripeAnnualKey?: 'pro_annual' | 'enterprise_annual';
+  storeKey: 'simpleUrl' | 'proUrl' | 'licenseUrl';
 }
 
 export const COMMERCIAL_SELLER_INFO = {
   brandName: 'AETHOS-Med',
-  legalEntityName: '[Votre Raison Sociale / SASU / Auto-Entreprise]',
-  legalForm: '[Forme juridique — ex. SAS au capital de 1 000 €]',
-  siret: '[SIRET à compléter]',
-  vatNumber: '[Numéro TVA intracommunautaire — ou TVA non applicable art. 293 B CGI]',
-  headquarters: '[Adresse complète du siège social]',
-  publicationDirector: '[Nom du Directeur de publication / Fondateur]',
+  storeName: 'NEXORA AI STORE',
+  creatorName: 'Approse',
+  country: 'Bénin',
+  contactChannel: 'WhatsApp',
+  whatsappNumber: '', // Ex: '+2290100000000' (à compléter avec votre numéro WhatsApp)
+  whatsappUrl: '', // Ex: 'https://wa.me/2290100000000' (optionnel, généré automatiquement si whatsappNumber est rempli)
   contactEmail: 'approsegan@gmail.com',
-  hostingProvider: 'Google Cloud Run / Google Firebase (Infrastructure UE / Europe-West)',
-  lastUpdated: 'Novembre 2026'
+  hostingProvider: 'Google Cloud Run / Google Firebase',
+  lastUpdated: 'Décembre 2026'
 };
 
-export const SAAS_PLANS: CommercialPlanConfig[] = [
+export const STORE_PLANS: StorePlanConfig[] = [
   {
-    id: 'free',
-    audience: 'Évaluation académique & découverte individuelle',
-    name: 'Découverte',
-    monthlyPriceEur: 0,
-    annualMonthlyPriceEur: 0,
-    quotaLabel: '3 audits IA Gemini inclus',
+    id: 'simple',
+    priceFcfa: 10000,
+    priceFormatted: '10 000 FCFA',
+    audience: 'Utilisation individuelle',
+    name: 'Accès simple',
+    summary: "La personne utilise l'application sur ses propres données.",
+    storeKey: 'simpleUrl',
     features: [
-      'Saisie manuelle directe & import CSV / JSON illimité (100 % local navigateur)',
-      'Parcours guidé en 3 étapes : Données, Analyse des biais, Explications & Exports',
-      '3 audits déontologiques Gemini + veille PubMed / Europe PMC en direct',
-      'Model Cards EU AI Act / AMM, rapports PDF & export CSV sans frais cachés'
+      "Accès complet à l'application AETHOS-Med",
+      'Import CSV, Excel (.xlsx), JSON et saisie manuelle',
+      'Analyse des biais (DIR, EOD, SPD, AOD & matrice 2D)',
+      'Stockage privé local dans le navigateur'
     ]
   },
   {
     id: 'pro',
-    badge: 'Le plus demandé',
-    audience: 'Comités d\'éthique (CPP/IRB), data scientists & cliniques',
-    name: 'Pro Gouvernance',
-    monthlyPriceEur: 99,
-    annualMonthlyPriceEur: 79,
-    quotaLabel: '50 audits IA Gemini / mois',
-    stripeMonthlyKey: 'pro_monthly',
-    stripeAnnualKey: 'pro_annual',
+    badge: 'Populaire',
+    priceFcfa: 25000,
+    priceFormatted: '25 000 FCFA',
+    audience: 'Professionnels, chercheurs & équipes',
+    name: 'Accès Pro',
+    summary: 'Application + rapports PDF + guide + dossier ZIP complet.',
+    storeKey: 'proUrl',
     features: [
-      '50 audits IA déontologiques Gemini / mois (proxy sécurisé)',
-      'Archivage synthétique Firestore & certificats PDF complets',
-      'Matrice d\'impartialité (DIR, EOD, SPD, AOD, VP/FP/VN/FN) & Comparateur v1/v2',
-      'Accompagnement prioritaire pour la gouvernance & l\'export réglementaire'
+      "Tout ce qui est inclus dans l'Accès simple",
+      'Exports PDF (rapport d’audit, Model Card, notice)',
+      'Guide utilisateur PDF complet',
+      'Export Dossier complet .ZIP (avec empreinte SHA-256)'
     ]
   },
   {
-    id: 'enterprise',
-    audience: 'CHU, réseaux hospitaliers & éditeurs SaMD / EU AI Act',
-    name: 'Institution / CHU',
-    monthlyPriceEur: 490,
-    annualMonthlyPriceEur: 390,
-    quotaLabel: '9 999 audits IA (Usage intensif)',
-    stripeMonthlyKey: 'enterprise_monthly',
-    stripeAnnualKey: 'enterprise_annual',
+    id: 'license',
+    priceFcfa: 75000,
+    priceFormatted: '75 000 FCFA',
+    audience: 'Cliniques & revendeurs en marque blanche',
+    name: 'Licence / code source',
+    summary: 'Pour une clinique ou quelqu’un qui veut revendre avec son nom.',
+    storeKey: 'licenseUrl',
     features: [
-      'Quotas IA Gemini étendus pour équipes & comités multi-services',
-      'Supervision RBAC & console d\'administration dédiée',
-      'Dossiers de gouvernance alignés Manuel AMM & directives OMS',
-      'Accompagnement déploiement privé Cloud Run & support prioritaire'
+      'Code source complet propre (.ZIP sans clés secrètes)',
+      'Droit d’utilisation pour clinique ou revente sous votre nom',
+      'Modèle de contrat de licence & brochure commerciale PDF',
+      'Guide technique de déploiement & documentation complète'
     ]
   }
 ];
 
 export const WHITE_LABEL_OFFER = {
-  title: 'Acquisition Complète du Site ou Licence Marque Blanche',
+  title: 'Licence / Code source complet — Marque Blanche',
   subtitle:
-    'Rachetez l\'actif numérique clé en main (code source, architecture Firebase/Gemini, marque) ou déployez-le en marque blanche sous votre propre nom de domaine.',
-  indicativePrice: 'À partir de 4 900 € HT (Licence Source) · Cession complète sur offre',
+    'Déployez AETHOS-Med pour votre clinique ou revendez-le sous votre propre nom via votre boutique.',
+  indicativePrice: '75 000 FCFA',
   includedAssets: [
     'Code source complet React 19 + TypeScript + Tailwind v4 + Express Node.js',
-    'Moteur statistique d\'équité (DIR, EOD, SPD, AOD), corrélations de Pearson & explications statistiques exactes',
-    'Backend proxy sécurisé (Helmet, Rate Limit, vérif JWT Firebase, Gemini + Stripe-ready)',
-    'Base Cloud Firestore provisionnée + règles de sécurité durcies & documentation complète',
-    'Cession des droits d\'exploitation commerciale ou déploiement marque blanche sur votre domaine'
+    'Moteur statistique d’équité (DIR, EOD, SPD, AOD) & corrélations de Pearson',
+    'Interface en 8 langues avec drapeaux & exports PDF / ZIP multilingues',
+    'Base Cloud Firestore + règles de sécurité & documentation technique',
+    'Vente gérée exclusivement sur NEXORA AI STORE (aucun paiement dans l’appli)'
   ]
 };
 
 export const COMMERCIAL_FAQ = [
   {
-    q: 'Comment fonctionne le paiement ou la facturation B2B ?',
-    a: 'Lorsque Stripe Checkout est configuré avec vos clés serveur (.env), le règlement par carte s\'effectue directement via Stripe. À défaut, les établissements peuvent soumettre une demande d\'activation ou un bon de commande enregistré dans Firestore et validé par l\'administrateur.'
+    q: 'Comment acheter ou activer un accès ?',
+    a: 'Aucun paiement n’est effectué dans l’application. Toutes les ventes se font exclusivement dans la boutique NEXORA AI STORE ou par contact direct sur WhatsApp auprès de Approse (Bénin).'
   },
   {
-    q: 'Les données patients importées en CSV quittent-elles notre navigateur ?',
-    a: 'Non. Le parseur CSV/JSON et le calculateur d\'impartialité fonctionnent intégralement côté navigateur. Aucune donnée patient issue de vos fichiers importés n\'est transmise au serveur ou stockée en base.'
+    q: 'Mes données importées quittent-elles mon navigateur ?',
+    a: 'Non. Vos fichiers CSV, Excel (.xlsx), JSON et vos saisies manuelles sont traités et conservés uniquement dans votre navigateur.'
   },
   {
-    q: 'AETHOS-Med est-il un dispositif médical (DM / SaMD) ?',
-    a: 'Non. AETHOS-Med est un outil de gouvernance statistique, de recherche et d\'audit déontologique. Les résultats ne constituent jamais une validation clinique ni un avis médical.'
+    q: 'AETHOS-Med est-il un dispositif médical certifié ?',
+    a: 'Non. AETHOS-Med est un outil de gouvernance statistique et d’audit éthique. Il ne remplace pas un avis clinique ni une certification médicale.'
   },
   {
-    q: 'Que reçoit un acheteur en cas de rachat complet du site ?',
-    a: 'L\'acquéreur reçoit l\'intégralité du dépôt applicatif, la configuration de déploiement Cloud Run, le schéma Firestore et les règles de sécurité, la documentation technique (README & DEPLOYMENT) et le transfert d\'exploitation commerciale.'
+    q: 'Que reçoit-on avec la Licence / code source à 75 000 FCFA ?',
+    a: 'L’archive propre du code source complet, la documentation de mise en ligne, le contrat de licence type PDF, la brochure et les droits d’utilisation ou de revente sous votre nom.'
   }
 ];
 
 /**
- * Validates that an external checkout/store link uses strictly HTTPS.
- * Returns null for empty or unsafe URLs (blocks javascript:, data:, http:).
+ * Validates that an external store/contact link uses strictly HTTPS.
  */
 export function safeExternalUrl(raw?: string): string | null {
   if (!raw) return null;
@@ -126,59 +122,65 @@ export function safeExternalUrl(raw?: string): string | null {
 }
 
 /**
- * Configuration boutique externe — ZÉRO frais fixes mensuels.
- * Collez simplement vos liens produits HTTPS (Gumroad, Payhip, Lemon Squeezy,
- * Shopify Starter, Flippa ou Acquire.com) ci-dessous.
- * Laissez vide pour utiliser uniquement le formulaire de commande / devis B2B intégré.
+ * Builds a WhatsApp link from configured whatsappUrl or whatsappNumber.
+ */
+export function buildWhatsAppLink(message?: string): string | null {
+  const direct = safeExternalUrl(COMMERCIAL_SELLER_INFO.whatsappUrl);
+  if (direct) {
+    if (!message) return direct;
+    const sep = direct.includes('?') ? '&' : '?';
+    return `${direct}${sep}text=${encodeURIComponent(message)}`;
+  }
+  const digits = COMMERCIAL_SELLER_INFO.whatsappNumber.replace(/[^\d]/g, '');
+  if (digits.length < 6) return null;
+  const base = `https://wa.me/${digits}`;
+  return message ? `${base}?text=${encodeURIComponent(message)}` : base;
+}
+
+/**
+ * Configuration exclusive NEXORA AI STORE — aucun paiement dans l'application.
+ * Renseignez vos liens produits HTTPS NEXORA AI STORE ci-dessous.
  */
 export const EXTERNAL_STORE_CONFIG = {
-  storePlatformLabel: 'Boutique Officielle', // ex: 'Gumroad', 'Payhip', 'Lemon Squeezy', 'Shopify'
-  proUrl: '', // ex: 'https://votreboutique.gumroad.com/l/aethos-med-pro'
-  enterpriseUrl: '', // ex: 'https://votreboutique.gumroad.com/l/aethos-med-chu'
-  sourceLicenseUrl: '', // ex: 'https://payhip.com/b/aethos-med-source'
-  siteAcquisitionUrl: '' // ex: 'https://flippa.com/...' ou 'https://acquire.com/...'
+  storePlatformLabel: 'NEXORA AI STORE',
+  storeHomeUrl: '', // Ex: 'https://nexora-ai-store.example.com'
+  simpleUrl: '', // Lien produit Accès simple (10 000 FCFA)
+  proUrl: '', // Lien produit Accès Pro (25 000 FCFA)
+  licenseUrl: '' // Lien produit Licence / code source (75 000 FCFA)
 };
 
 /**
- * Kit vendeur prêt à copier-coller pour publier AETHOS-Med sur une boutique
- * numérique ou une place de marché d'actifs SaaS (FR + EN).
+ * Kit vendeur NEXORA AI STORE prêt à copier-coller (FR + EN).
  */
 export const SELLER_LISTING_COPY = {
-  titleFr: 'AETHOS-Med — Plateforme Clé en Main d\'Audit IA Éthique & Impartialité Clinique (React, TypeScript, Firebase)',
-  titleEn: 'AETHOS-Med — Turnkey Clinical AI Fairness & Ethics Audit SaaS (React 19, TypeScript, Firebase, Gemini)',
+  titleFr: 'AETHOS-Med — Outil d’Audit IA Éthique & Impartialité Clinique | NEXORA AI STORE',
+  titleEn: 'AETHOS-Med — Clinical AI Fairness & Ethics Audit Platform | NEXORA AI STORE',
   taglineFr:
-    'Auditez vos propres données CSV/JSON ou saisies manuelles en 3 étapes, détectez les biais statistiques et exportez vos Model Cards EU AI Act / AMM — 100 % local navigateur.',
+    'Auditez vos propres données (CSV, Excel, JSON ou manuel) en 3 étapes, en 8 langues, avec rapports PDF et dossier ZIP — 100 % local.',
   taglineEn:
-    'Audit your own CSV/JSON or manual datasets in 3 guided steps, detect statistical bias, and export EU AI Act / WMA Model Cards — 100% browser-local privacy.',
-  descriptionFr: `AETHOS-Med est une plateforme web complète et prête à commercialiser dédiée à la transparence, à l'impartialité et à la gouvernance éthique des algorithmes de décision clinique (alignée sur le Manuel d'Éthique Médicale de l'AMM, 3ᵉ édition). Zéro score inventé : tout est calculé en temps réel sur les données saisies ou importées par l'utilisateur.
+    'Audit your own data (CSV, Excel, JSON or manual) in 3 steps, in 8 languages, with PDF & ZIP exports — 100% browser-local.',
+  descriptionFr: `AETHOS-Med — Distribué exclusivement par NEXORA AI STORE (Approse, Bénin).
 
-Ce qui est inclus dans l'actif :
-• Parcours guidé simple en 3 étapes : Ajouter mes données → Analyser les biais → Expliquer & exporter
-• Import CSV / JSON illimité + saisie manuelle ligne par ligne (100 % local navigateur, zéro frais serveur)
-• Moteur statistique complet : DIR, EOD, SPD, AOD, matrices de confusion, Audit Intersectionnel 2D & Comparateur v1 vs v2
-• Explications statistiques exactes (percentile, écart au seuil, corrélations de Pearson) & Notice patient PDF
-• Export PDF Rapport complet, Model Card PDF (EU AI Act / AMM), export CSV et JSON structuré
-• Connexion temps réel aux bases PubMed, Europe PMC et ClinicalTrials.gov
-• Auditeur déontologique IA (proxy serveur sécurisé Gemini) avec pré-remplissage depuis les données locales
-• Architecture commerciale complète : Auth Firebase, Firestore RBAC, Console Admin, CGV/Mentions/RGPD
-• Compatible boutique externe sans frais fixes (Gumroad, Payhip, Lemon Squeezy, Shopify) + Stripe optionnel`,
-  descriptionEn: `AETHOS-Med is a turnkey SaaS web application built for ethical AI governance, bias auditing, and explainability in clinical decision systems (grounded in the World Medical Association's Medical Ethics Manual, 3rd ed.). Zero fake scores: every metric is computed live on the user's own data.
+Zéro score inventé : tout est calculé sur vos propres données.
+• 3 offres simples : Accès simple (10 000 FCFA), Accès Pro (25 000 FCFA), Licence / code source (75 000 FCFA)
+• Parcours guidé en 3 étapes : Ajouter mes données → Analyser les biais → Expliquer & exporter
+• Import CSV, Excel (.xlsx), JSON & saisie manuelle directe (100 % local navigateur)
+• 8 langues intégrées avec drapeaux : Français, Anglais, Espagnol, Portugais, Arabe, Allemand, Italien, Chinois
+• Rapports PDF traduits, Model Card PDF/JSON, Notice individuelle & Dossier complet .ZIP
+• Contact & commandes : WhatsApp — NEXORA AI STORE`,
+  descriptionEn: `AETHOS-Med — Distributed exclusively by NEXORA AI STORE (Approse, Benin).
 
-Included in the package:
-• Simple 3-step guided workflow: Add my data → Analyze bias → Explain & export
-• Unlimited CSV / JSON import + direct manual row-by-row editor (100% browser-local, zero upload fees)
-• Full fairness engine: DIR, EOD, SPD, AOD, confusion matrices, 2D Intersectional Bias Heatmap & v1 vs v2 Comparator
-• Exact statistical explanations (percentiles, threshold distance, Pearson correlations) & patient notice PDF export
-• Structured PDF audit reports, EU AI Act / WMA Model Card PDF, CSV & JSON exports
-• Live PubMed, Europe PMC & ClinicalTrials.gov research API integrations
-• Secure server-side AI ethics auditor (Gemini proxy) with optional pre-fill from local user data
-• Commercial-ready stack: Firebase Auth, hardened Firestore RBAC rules, Admin console, B2B legal templates
-• Zero-fee external checkout links (Gumroad, Payhip, Lemon Squeezy, Shopify) + optional Stripe backend`,
-  tags: 'AI ethics, healthcare SaaS, fairness audit, bias detection, CSV audit, EU AI Act, React 19, TypeScript, Firebase, turnkey app, medical AI governance',
+Zero fake scores: every metric is computed from your own data.
+• 3 clear offers: Simple Access (10,000 FCFA), Pro Access (25,000 FCFA), License / Source Code (75,000 FCFA)
+• Guided 3-step workflow: Add my data → Analyze bias → Explain & export
+• CSV, Excel (.xlsx), JSON import & direct manual entry (100% browser-local)
+• 8 languages with flags: French, English, Spanish, Portuguese, Arabic, German, Italian, Chinese
+• Translated PDF reports, Model Card PDF/JSON, individual notice & complete .ZIP bundle
+• Contact & orders: WhatsApp — NEXORA AI STORE`,
+  tags: 'NEXORA AI STORE, Approse, Benin, AI ethics, fairness audit, bias detection, CSV, Excel, EU AI Act, React, TypeScript',
   recommendedPricing: [
-    'Abonnement SaaS Pro : 79 € – 99 € / mois (ou 290 € licence annuelle équipe)',
-    'Licence Source / Marque Blanche (Gumroad / Payhip) : 490 € – 4 900 € selon droits de revente',
-    'Cession complète du site (Flippa / Acquire.com) : 2 500 € – 9 500 €+'
+    'Accès simple : 10 000 FCFA',
+    'Accès Pro (appli + PDF + guide + ZIP complet) : 25 000 FCFA',
+    'Licence / code source (clinique ou revente sous votre nom) : 75 000 FCFA'
   ]
 };
-

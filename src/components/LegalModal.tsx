@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { X, Scale, FileText, ShieldCheck, AlertTriangle } from 'lucide-react';
+import { X, Scale, FileText, ShieldCheck } from 'lucide-react';
 import { COMMERCIAL_SELLER_INFO } from '../config/commercialConfig';
+import { useLanguage } from '../contexts/LanguageContext';
 
 export type LegalTab = 'mentions' | 'cgv' | 'rgpd';
 
@@ -16,6 +17,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
   onClose
 }) => {
   const [activeTab, setActiveTab] = useState<LegalTab>(initialTab);
+  const { t } = useLanguage();
 
   useEffect(() => {
     setActiveTab(initialTab);
@@ -36,17 +38,17 @@ export const LegalModal: React.FC<LegalModalProps> = ({
             <Scale className="w-5 h-5 text-blue-700" />
             <div>
               <h2 id="legal-modal-title" className="text-base font-bold text-slate-900">
-                Informations Légales, CGV &amp; Conformité RGPD
+                {t.legal.title}
               </h2>
               <p className="text-[11px] text-slate-500">
-                {COMMERCIAL_SELLER_INFO.brandName} · Dernière mise à jour : {COMMERCIAL_SELLER_INFO.lastUpdated}
+                {COMMERCIAL_SELLER_INFO.storeName} · {COMMERCIAL_SELLER_INFO.creatorName} ({COMMERCIAL_SELLER_INFO.country}) · {t.legal.updated} : {COMMERCIAL_SELLER_INFO.lastUpdated}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fermer les informations légales"
+            aria-label={t.legal.close}
             className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100"
           >
             <X className="w-4 h-4" />
@@ -55,9 +57,9 @@ export const LegalModal: React.FC<LegalModalProps> = ({
 
         <div className="px-6 pt-3 border-b border-slate-200 flex flex-wrap gap-2 bg-slate-50">
           {[
-            { id: 'mentions' as LegalTab, label: 'Mentions Légales', icon: FileText },
-            { id: 'cgv' as LegalTab, label: 'CGV / CGU B2B', icon: Scale },
-            { id: 'rgpd' as LegalTab, label: 'Confidentialité & RGPD', icon: ShieldCheck }
+            { id: 'mentions' as LegalTab, label: t.legal.tabMentions, icon: FileText },
+            { id: 'cgv' as LegalTab, label: t.legal.tabCgv, icon: Scale },
+            { id: 'rgpd' as LegalTab, label: t.legal.tabPrivacy, icon: ShieldCheck }
           ].map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -80,43 +82,30 @@ export const LegalModal: React.FC<LegalModalProps> = ({
         </div>
 
         <div className="p-6 overflow-y-auto space-y-4 text-xs text-slate-700 leading-relaxed">
-          <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-950 flex items-start gap-2">
-            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-            <p>
-              <strong>Personnalisation éditeur :</strong> Avant la mise en ligne commerciale finale, complétez les champs entre crochets dans le fichier de configuration commerciale (<code className="font-mono">src/config/commercialConfig.ts</code>) avec vos coordonnées légales (SIRET, raison sociale, siège social).
-            </p>
-          </div>
-
           {activeTab === 'mentions' && (
             <div className="space-y-4">
               <section className="space-y-1.5">
-                <h3 className="text-sm font-bold text-slate-900">1. Éditeur de la Plateforme</h3>
-                <p>
-                  La plateforme <strong>{COMMERCIAL_SELLER_INFO.brandName}</strong> est éditée par :{' '}
-                  <strong>{COMMERCIAL_SELLER_INFO.legalEntityName}</strong>, {COMMERCIAL_SELLER_INFO.legalForm}.
-                </p>
-                <ul className="list-disc list-inside space-y-1 text-slate-600">
-                  <li>SIRET : {COMMERCIAL_SELLER_INFO.siret}</li>
-                  <li>TVA : {COMMERCIAL_SELLER_INFO.vatNumber}</li>
-                  <li>Siège social : {COMMERCIAL_SELLER_INFO.headquarters}</li>
-                  <li>Directeur de la publication : {COMMERCIAL_SELLER_INFO.publicationDirector}</li>
-                  <li>Contact commercial &amp; support : {COMMERCIAL_SELLER_INFO.contactEmail}</li>
+                <h3 className="text-sm font-bold text-slate-900">{t.legal.mentionsS1}</h3>
+                <ul className="list-disc list-inside space-y-1 text-slate-700">
+                  <li><strong>{t.legal.mentionsStore} :</strong> {COMMERCIAL_SELLER_INFO.storeName}</li>
+                  <li><strong>{t.legal.mentionsCreator} :</strong> {COMMERCIAL_SELLER_INFO.creatorName}</li>
+                  <li><strong>{t.legal.mentionsCountry} :</strong> {COMMERCIAL_SELLER_INFO.country}</li>
+                  <li>
+                    <strong>{t.legal.mentionsContact} :</strong> {COMMERCIAL_SELLER_INFO.contactChannel}
+                    {COMMERCIAL_SELLER_INFO.whatsappNumber ? ` (${COMMERCIAL_SELLER_INFO.whatsappNumber})` : ''}
+                  </li>
+                  <li><strong>{t.legal.mentionsEmail} :</strong> {COMMERCIAL_SELLER_INFO.contactEmail}</li>
                 </ul>
               </section>
 
               <section className="space-y-1.5">
-                <h3 className="text-sm font-bold text-slate-900">2. Hébergement &amp; Infrastructure</h3>
-                <p>
-                  L'application et la base de données applicative sont hébergées sur{' '}
-                  <strong>{COMMERCIAL_SELLER_INFO.hostingProvider}</strong>.
-                </p>
+                <h3 className="text-sm font-bold text-slate-900">{t.legal.mentionsS2}</h3>
+                <p>{t.legal.mentionsS2Body}</p>
               </section>
 
               <section className="space-y-1.5">
-                <h3 className="text-sm font-bold text-slate-900">3. Nature Non-Médicale du Service</h3>
-                <p>
-                  AETHOS-Med est un outil logiciel d'audit statistique, d'explicabilité algorithmique et de documentation déontologique. Il ne constitue en aucun cas un dispositif médical (DM / SaMD) au sens du Règlement (UE) 2017/745, ni un outil de diagnostic ou de décision thérapeutique.
-                </p>
+                <h3 className="text-sm font-bold text-slate-900">{t.legal.mentionsS3}</h3>
+                <p>{t.legal.mentionsS3Body}</p>
               </section>
             </div>
           )}
@@ -124,31 +113,18 @@ export const LegalModal: React.FC<LegalModalProps> = ({
           {activeTab === 'cgv' && (
             <div className="space-y-4">
               <section className="space-y-1.5">
-                <h3 className="text-sm font-bold text-slate-900">1. Objet &amp; Champ d'Application</h3>
-                <p>
-                  Les présentes Conditions Générales de Vente et d'Utilisation (CGV/CGU) régissent l'accès aux abonnements SaaS (<em>Découverte</em>, <em>Pro Gouvernance</em>, <em>Institution / CHU</em>) ainsi que les licences Marque Blanche ou cessions d'actifs numériques de la plateforme {COMMERCIAL_SELLER_INFO.brandName}.
-                </p>
+                <h3 className="text-sm font-bold text-slate-900">{t.legal.cgvS1}</h3>
+                <p>{t.legal.cgvS1Body}</p>
               </section>
 
               <section className="space-y-1.5">
-                <h3 className="text-sm font-bold text-slate-900">2. Tarifs, Abonnements &amp; Paiement</h3>
-                <p>
-                  Les tarifs sont exprimés en euros (€) hors taxes ou TTC selon le statut fiscal de l'éditeur. Les abonnements payants donnent accès aux quotas d'audit IA Gemini étendus, à l'importation de jeux de données CSV/JSON externes et à l'archivage historique. Les paiements par carte peuvent être traités via Stripe Checkout lorsqu'il est activé, ou par bon de commande / virement après validation administrative.
-                </p>
+                <h3 className="text-sm font-bold text-slate-900">{t.legal.cgvS2}</h3>
+                <p>{t.legal.cgvS2Body}</p>
               </section>
 
               <section className="space-y-1.5">
-                <h3 className="text-sm font-bold text-slate-900">3. Résiliation &amp; Propriété Intellectuelle</h3>
-                <p>
-                  Les abonnements mensuels ou annuels sont résiliables avant la date de renouvellement. Hors contrat spécifique de cession complète ou de licence source Marque Blanche signé entre les parties, l'ensemble du code source, de la méthodologie visuelle et des contenus reste la propriété exclusive de l'éditeur.
-                </p>
-              </section>
-
-              <section className="space-y-1.5">
-                <h3 className="text-sm font-bold text-slate-900">4. Limitation de Responsabilité</h3>
-                <p>
-                  L'utilisateur (établissement, chercheur, praticien ou éditeur) demeure seul responsable de l'interprétation des métriques d'équité (DIR, EOD, SPD, AOD) et de la validation réglementaire finale de ses propres algorithmes cliniques.
-                </p>
+                <h3 className="text-sm font-bold text-slate-900">{t.legal.cgvS3}</h3>
+                <p>{t.legal.cgvS3Body}</p>
               </section>
             </div>
           )}
@@ -156,24 +132,18 @@ export const LegalModal: React.FC<LegalModalProps> = ({
           {activeTab === 'rgpd' && (
             <div className="space-y-4">
               <section className="space-y-1.5">
-                <h3 className="text-sm font-bold text-slate-900">1. Traitement Local des Jeux de Données CSV / JSON</h3>
-                <p>
-                  Conformément au principe de minimisation des données (RGPD), l'analyse statistique de vos fichiers CSV ou JSON dans le Détecteur de Biais est effectuée <strong>100 % localement dans le navigateur de l'utilisateur</strong>. Aucune ligne patient ni donnée de santé issue de vos fichiers n'est transférée vers nos serveurs ou stockée dans Firestore.
-                </p>
+                <h3 className="text-sm font-bold text-slate-900">{t.legal.privacyS1}</h3>
+                <p>{t.legal.privacyS1Body}</p>
               </section>
 
               <section className="space-y-1.5">
-                <h3 className="text-sm font-bold text-slate-900">2. Données de Compte &amp; Commerciales Collectées</h3>
-                <p>
-                  Lorsque vous vous connectez via Google (Firebase Authentication), nous conservons uniquement votre identifiant, votre adresse email vérifiée, votre nom affiché, le nom de votre établissement, votre niveau d'abonnement, vos journaux d'audits enregistrés et vos demandes commerciales.
-                </p>
+                <h3 className="text-sm font-bold text-slate-900">{t.legal.privacyS2}</h3>
+                <p>{t.legal.privacyS2Body}</p>
               </section>
 
               <section className="space-y-1.5">
-                <h3 className="text-sm font-bold text-slate-900">3. Vos Droits (Accès, Rectification, Suppression)</h3>
-                <p>
-                  Vous pouvez supprimer individuellement vos rapports d'audits depuis votre espace compte, ou exercer vos droits d'accès, de rectification et d'effacement complet en écrivant à : <strong>{COMMERCIAL_SELLER_INFO.contactEmail}</strong>.
-                </p>
+                <h3 className="text-sm font-bold text-slate-900">{t.legal.privacyS3}</h3>
+                <p>{t.legal.privacyS3Body}</p>
               </section>
             </div>
           )}
@@ -185,7 +155,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
             onClick={onClose}
             className="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800"
           >
-            Fermer
+            {t.legal.close}
           </button>
         </div>
       </div>

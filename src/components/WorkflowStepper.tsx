@@ -2,6 +2,7 @@ import React from 'react';
 import { Upload, BarChart3, FileCheck2, Check } from 'lucide-react';
 import { TabKey } from './Navbar';
 import { useDataset } from '../contexts/DatasetContext';
+import { useLanguage } from '../contexts/LanguageContext';
 
 interface WorkflowStepperProps {
   activeTab: TabKey;
@@ -10,6 +11,7 @@ interface WorkflowStepperProps {
 
 export const WorkflowStepper: React.FC<WorkflowStepperProps> = ({ activeTab, onSelectTab }) => {
   const { rows, hasValidReport } = useDataset();
+  const { t } = useLanguage();
 
   const steps: {
     num: number;
@@ -22,24 +24,24 @@ export const WorkflowStepper: React.FC<WorkflowStepperProps> = ({ activeTab, onS
     {
       num: 1,
       tab: 'data',
-      label: 'Ajouter mes données',
-      detail: rows.length > 0 ? `${rows.length} ligne${rows.length > 1 ? 's' : ''} en local` : 'CSV/JSON ou saisie manuelle',
+      label: t.stepper.s1Title,
+      detail: rows.length > 0 ? `${rows.length} ${t.stepper.s1Filled}` : t.stepper.s1Empty,
       icon: Upload,
       done: rows.length > 0
     },
     {
       num: 2,
       tab: 'analyze',
-      label: 'Analyser les biais',
-      detail: hasValidReport ? 'Indicateurs calculés' : 'DIR, EOD, SPD, matrice 2D',
+      label: t.stepper.s2Title,
+      detail: hasValidReport ? t.stepper.s2Filled : t.stepper.s2Empty,
       icon: BarChart3,
       done: hasValidReport
     },
     {
       num: 3,
       tab: 'explain',
-      label: 'Expliquer & exporter',
-      detail: 'Par dossier, PDF, Model Card',
+      label: t.stepper.s3Title,
+      detail: t.stepper.s3Detail,
       icon: FileCheck2,
       done: false
     }
@@ -60,7 +62,7 @@ export const WorkflowStepper: React.FC<WorkflowStepperProps> = ({ activeTab, onS
               key={step.tab}
               type="button"
               onClick={() => onSelectTab(step.tab)}
-              className={`flex items-center gap-3 px-4 py-2.5 rounded-lg text-left transition-colors ${
+              className={`flex items-center gap-3 px-4 py-2.5 rounded-lg text-start transition-colors ${
                 isCurrent
                   ? 'bg-slate-900 text-white'
                   : 'hover:bg-slate-50 text-slate-800'
@@ -84,7 +86,7 @@ export const WorkflowStepper: React.FC<WorkflowStepperProps> = ({ activeTab, onS
                 </span>
               </span>
               <Icon
-                className={`w-4 h-4 ml-auto shrink-0 hidden md:block ${
+                className={`w-4 h-4 ms-auto shrink-0 hidden md:block ${
                   isCurrent ? 'text-blue-300' : 'text-slate-400'
                 }`}
               />
